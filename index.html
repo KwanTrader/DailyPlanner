@@ -118,12 +118,12 @@
       <div class="flex flex-wrap items-center justify-between gap-2.5">
         <!-- Brand + 2-Tab Navigation -->
         <div class="flex items-center gap-2 sm:gap-3">
-          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-md shadow-indigo-500/20 text-white shrink-0" title="KwanPlanner v3.0">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-md shadow-indigo-500/20 text-white shrink-0" title="KwanPlanner v3.0.1">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
             </svg>
           </div>
-          <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20 whitespace-nowrap">v3.0</span>
+          <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20 whitespace-nowrap">v3.0.1</span>
           <nav class="flex items-center bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-1 gap-1">
             <button id="navTabDaily" class="px-3 py-1.5 rounded-lg text-xs font-bold transition">فضای روزانه</button>
             <button id="navTabAnalytics" class="px-3 py-1.5 rounded-lg text-xs font-bold transition">گزارش هفته</button>
@@ -721,8 +721,8 @@
           </div>
           <label class="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 cursor-pointer">
             <div>
-              <div class="text-xs font-semibold">همگام‌سازی خودکار + صف آفلاین</div>
-              <div class="text-[11px] text-slate-500">در صورت قطعی اینترنت، تغییرات در صف مانده و با وصل شدن اینترنت خودکار ارسال می‌شوند</div>
+              <div class="text-xs font-semibold">همگام‌سازی خودکار هوشمند (Auto-Pull + Sync Lock)</div>
+              <div class="text-[11px] text-slate-500">دریافت خودکار هنگام باز کردن برنامه، صف ارسال منظم بدون تداخل حین تایپ و پشتیبانی از حالت آفلاین</div>
             </div>
             <input id="toggleAutoSync" type="checkbox" class="w-4 h-4 accent-indigo-600 rounded" />
           </label>
@@ -1537,6 +1537,10 @@
       let saveLocalTimer = null;
       let autoSyncTimer = null;
       let pendingConflictRemote = null;
+      let isPushing = false;
+      let isPulling = false;
+      let needsAnotherPush = false;
+      let lastAutoPullMs = 0;
       // v3.0 Package 1 state
       let copyTaskSourceId = null;
       let copySelectedDates = new Set();
@@ -1569,17 +1573,30 @@
         return appData.days[dateKey];
       }
 
+      function flushLocalStorage() {
+        clearTimeout(saveLocalTimer);
+        saveLocalTimer = null;
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appData)); } catch {}
+      }
+
       function saveData(triggerSync = true) {
         appData.lastModified = new Date().toISOString();
         clearTimeout(saveLocalTimer);
         saveLocalTimer = setTimeout(() => {
+          saveLocalTimer = null;
           try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appData)); } catch {}
         }, 120);
 
         if (!TEST_SANDBOX_MODE && triggerSync && syncConfig.autoSync && syncConfig.url) {
           syncConfig.pendingSync = true;
           saveSyncConfig();
-          if (navigator.onLine) scheduleAutoSync();
+          if (navigator.onLine) {
+            if (isPushing) {
+              needsAnotherPush = true;
+            } else {
+              scheduleAutoSync();
+            }
+          }
         }
       }
 
@@ -2841,6 +2858,11 @@
       }
 
       function closeJournalDrawer() {
+        if (journalDebounceTimer) {
+          clearTimeout(journalDebounceTimer);
+          journalDebounceTimer = null;
+          syncDrawerToTask(false);
+        }
         journalBackdrop.classList.add('opacity-0');
         journalPanel.classList.add('-translate-x-full');
         setTimeout(() => {
@@ -3722,9 +3744,12 @@ function doPost(e) {
           : 'هنوز همگام‌سازی انجام نشده است.';
       }
 
-      function scheduleAutoSync() {
+      function scheduleAutoSync(delayMs = 3000) {
         clearTimeout(autoSyncTimer);
-        autoSyncTimer = setTimeout(() => pushToDrive(true, false), 2200);
+        autoSyncTimer = setTimeout(() => {
+          autoSyncTimer = null;
+          pushToDrive(true, false);
+        }, delayMs);
       }
 
       function openConflictModal(remoteData, remoteTime) {
@@ -3756,6 +3781,30 @@ function doPost(e) {
           if (!silent) showToast('اینترنت قطع است؛ تغییرات در صف همگام‌سازی ذخیره شد', 'warning');
           return;
         }
+        // Sync Lock: serialize overlapping pushes so typing never causes false conflicts
+        if (isPushing) {
+          needsAnotherPush = true;
+          if (!silent) showToast('همگام‌سازی قبلی در حال انجام است؛ تغییرات جدید بلافاصله ارسال می‌شوند', 'info');
+          return;
+        }
+        if (isPulling) {
+          if (silent) {
+            scheduleAutoSync(1500);
+          } else {
+            showToast('در حال دریافت از درایو؛ لطفاً یک لحظه صبر کنید', 'info');
+          }
+          return;
+        }
+
+        clearTimeout(autoSyncTimer);
+        autoSyncTimer = null;
+        flushLocalStorage();
+
+        isPushing = true;
+        needsAnotherPush = false;
+        const snapshotData = JSON.parse(JSON.stringify(appData));
+        const snapshotModified = snapshotData.lastModified;
+
         updateSyncIndicator('syncing');
         try {
           const res = await fetch(syncConfig.url, {
@@ -3765,13 +3814,15 @@ function doPost(e) {
               token: syncConfig.token || '',
               force,
               expectedLastModified: syncConfig.lastSyncedRemoteModified || null,
-              data: appData
+              data: snapshotData
             }),
             redirect: 'follow'
           });
           const result = await res.json();
 
           if (result.conflict) {
+            isPushing = false;
+            needsAnotherPush = false;
             updateSyncIndicator();
             openConflictModal(result.remoteData, result.remoteLastModified);
             return;
@@ -3779,11 +3830,22 @@ function doPost(e) {
           if (!result.ok) throw new Error(result.error || 'خطای سرور');
 
           syncConfig.lastSync = new Date().toISOString();
-          syncConfig.lastSyncedRemoteModified = result.lastModified || appData.lastModified;
-          syncConfig.pendingSync = false;
-          saveSyncConfig();
+          syncConfig.lastSyncedRemoteModified = result.lastModified || snapshotModified;
+          const hasNewerLocalEdits = needsAnotherPush || (appData.lastModified !== snapshotModified);
+          isPushing = false;
+          needsAnotherPush = false;
+
+          if (hasNewerLocalEdits) {
+            syncConfig.pendingSync = true;
+            saveSyncConfig();
+            if (navigator.onLine && syncConfig.autoSync) scheduleAutoSync(1200);
+          } else {
+            syncConfig.pendingSync = false;
+            saveSyncConfig();
+          }
           if (!silent) showToast('اطلاعات با موفقیت در گوگل درایو ذخیره شد', 'success');
         } catch (err) {
+          isPushing = false;
           syncConfig.pendingSync = true;
           saveSyncConfig();
           updateSyncIndicator('error');
@@ -3794,12 +3856,16 @@ function doPost(e) {
       async function pullFromDrive() {
         if (TEST_SANDBOX_MODE) return showToast('در نسخه تست، دریافت از گوگل درایو غیرفعال است (از بازیابی JSON استفاده کنید)', 'warning');
         if (!syncConfig.url) return showToast('ابتدا لینک وب‌اپ Apps Script را وارد کنید', 'error');
+        if (isPulling || isPushing) return showToast('عملیات همگام‌سازی دیگری در حال انجام است؛ لحظه‌ای صبر کنید', 'info');
+
+        isPulling = true;
         updateSyncIndicator('syncing');
         try {
           const res = await fetch(`${syncConfig.url}?token=${encodeURIComponent(syncConfig.token || '')}`, { method: 'GET', redirect: 'follow' });
           const result = await res.json();
           if (!result.ok) throw new Error(result.error || 'خطای سرور');
 
+          lastAutoPullMs = Date.now();
           if (result.data && (result.data.days || result.data.weeks || result.data.routines || result.data.recurringTasks || result.data.inbox || result.data.dayTemplates)) {
             appData = normalizeData(result.data);
             localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
@@ -3807,6 +3873,7 @@ function doPost(e) {
             syncConfig.lastSyncedRemoteModified = appData.lastModified;
             syncConfig.pendingSync = false;
             saveSyncConfig();
+            if (activeJournalTaskId) closeJournalDrawer();
             renderAll();
             showToast('اطلاعات با موفقیت از گوگل درایو بارگیری شد', 'success');
           } else {
@@ -3816,6 +3883,76 @@ function doPost(e) {
         } catch (err) {
           updateSyncIndicator('error');
           showToast('خطا در دریافت از درایو: ' + err.message, 'error');
+        } finally {
+          isPulling = false;
+          updateSyncIndicator();
+        }
+      }
+
+      async function autoPullFromDrive(reason = 'auto') {
+        if (TEST_SANDBOX_MODE) return;
+        if (!syncConfig.url || !syncConfig.autoSync || !navigator.onLine) return;
+        if (isPushing || isPulling) return;
+        if (!document.getElementById('conflictModal').classList.contains('hidden')) return;
+
+        // If local device has unsent edits, never overwrite them; push them instead
+        if (syncConfig.pendingSync) {
+          if (reason === 'startup' || reason === 'resume') {
+            scheduleAutoSync(800);
+          }
+          return;
+        }
+
+        // Throttle resume pulls and never interrupt active typing
+        if (reason !== 'startup') {
+          if (Date.now() - lastAutoPullMs < 20000) return;
+          const ae = document.activeElement;
+          if (ae && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && ae.type !== 'checkbox' && ae.type !== 'button'))) return;
+        }
+
+        isPulling = true;
+        lastAutoPullMs = Date.now();
+        const localModifiedBeforePull = appData.lastModified;
+        updateSyncIndicator('syncing');
+        try {
+          const res = await fetch(`${syncConfig.url}?token=${encodeURIComponent(syncConfig.token || '')}`, { method: 'GET', redirect: 'follow' });
+          const result = await res.json();
+          if (!result.ok || !result.data) return;
+
+          // Abort applying remote if user started editing locally during the fetch
+          if (syncConfig.pendingSync || appData.lastModified !== localModifiedBeforePull) return;
+
+          const hasRemotePayload = result.data.days || result.data.weeks || result.data.routines || result.data.recurringTasks || result.data.inbox || result.data.dayTemplates;
+          if (!hasRemotePayload) return;
+
+          const remoteMs = result.data.lastModified ? new Date(result.data.lastModified).getTime() : 0;
+          const localMs = appData.lastModified ? new Date(appData.lastModified).getTime() : 0;
+
+          if (remoteMs > localMs) {
+            appData = normalizeData(result.data);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+            syncConfig.lastSync = new Date().toISOString();
+            syncConfig.lastSyncedRemoteModified = appData.lastModified;
+            syncConfig.pendingSync = false;
+            saveSyncConfig();
+            if (activeJournalTaskId) {
+              const refreshedTask = getActiveTask();
+              if (refreshedTask) openJournalDrawer(refreshedTask.id);
+              else closeJournalDrawer();
+            }
+            renderAll();
+            showToast('آخرین تغییرات از گوگل درایو دریافت شد ✓', 'info');
+          } else if (remoteMs > 0 && result.data.lastModified) {
+            // Keep baseline timestamp synchronized so next push never triggers false conflict
+            syncConfig.lastSyncedRemoteModified = result.data.lastModified;
+            syncConfig.lastSync = new Date().toISOString();
+            saveSyncConfig();
+          }
+        } catch {
+          // Silent failure on background auto-pull
+        } finally {
+          isPulling = false;
+          updateSyncIndicator();
         }
       }
 
@@ -5378,8 +5515,10 @@ function doPost(e) {
           appData = normalizeData(pendingConflictRemote);
           localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
           syncConfig.lastSyncedRemoteModified = appData.lastModified;
+          syncConfig.lastSync = new Date().toISOString();
           syncConfig.pendingSync = false;
           saveSyncConfig();
+          if (activeJournalTaskId) closeJournalDrawer();
           renderAll();
           showToast('نسخه جدیدتر گوگل درایو بارگیری شد', 'success');
         }
@@ -5391,15 +5530,39 @@ function doPost(e) {
       });
       document.getElementById('btnConflictBackupFirst').addEventListener('click', exportJsonBackup);
 
-      // Online / Offline Auto-Sync Queue
+      // Online / Offline Auto-Sync Queue + Auto-Pull on App Resume
       window.addEventListener('online', () => {
         updateSyncIndicator();
         if (syncConfig.pendingSync && syncConfig.autoSync && syncConfig.url) {
           showToast('اینترنت وصل شد؛ در حال ارسال تغییرات صف...', 'info');
           pushToDrive(true, false);
+        } else {
+          autoPullFromDrive('resume');
         }
       });
       window.addEventListener('offline', () => updateSyncIndicator());
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') {
+          if (journalDebounceTimer) {
+            clearTimeout(journalDebounceTimer);
+            journalDebounceTimer = null;
+            syncDrawerToTask(false);
+          }
+          flushLocalStorage();
+        } else if (document.visibilityState === 'visible') {
+          autoPullFromDrive('resume');
+        }
+      });
+
+      window.addEventListener('beforeunload', () => {
+        if (journalDebounceTimer) {
+          clearTimeout(journalDebounceTimer);
+          journalDebounceTimer = null;
+          syncDrawerToTask(false);
+        }
+        flushLocalStorage();
+      });
 
       // ---- v3.0 Package 1 Event Listeners ----
 
@@ -5788,6 +5951,7 @@ function doPost(e) {
 
       // Start
       renderAll();
+      autoPullFromDrive('startup');
     })();
   </script>
 <script>
