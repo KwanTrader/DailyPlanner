@@ -111,6 +111,125 @@
 </head>
 <body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen transition-colors duration-200 selection:bg-indigo-500/30">
 
+  <!-- ==================== E2EE AUTH SCREEN (LOGIN / REGISTER) ==================== -->
+  <div id="authScreen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-100 via-indigo-50/40 to-slate-100 dark:from-slate-950 dark:via-indigo-950/20 dark:to-slate-950">
+    <div class="w-full max-w-md space-y-4">
+      <!-- Brand Header -->
+      <div class="text-center space-y-2">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-xl shadow-indigo-500/25 text-white">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+          </svg>
+        </div>
+        <div class="flex items-center justify-center gap-2">
+          <h1 class="text-xl font-extrabold tracking-tight">KwanPlanner</h1>
+          <span id="authVersionBadge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20">v3.5 E2EE</span>
+        </div>
+        <p class="text-xs text-slate-500 dark:text-slate-400">برنامه‌ریز شخصی با رمزنگاری سرتاسری <span class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">AES-256-GCM</span></p>
+      </div>
+
+      <!-- Auth Card -->
+      <div class="bg-white dark:bg-slate-900/95 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl p-5 space-y-4">
+        <!-- Server Connection Status / Setup -->
+        <div id="authServerConnectedBar" class="hidden flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs">
+          <div class="flex items-center gap-2 text-emerald-700 dark:text-emerald-300 font-semibold min-w-0">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+            <span class="truncate">متصل به سرور اختصاصی رمزنگاری‌شده</span>
+          </div>
+          <button id="btnAuthChangeServer" type="button" class="text-[11px] font-semibold text-slate-500 hover:text-indigo-500 shrink-0 underline">تغییر سرور</button>
+        </div>
+
+        <div id="authServerSetupBox" class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <label for="authServerUrlInput" class="text-xs font-bold text-indigo-600 dark:text-indigo-400">اتصال اولیه به سرور (Google Apps Script)</label>
+            <button id="btnAuthCancelServerEdit" type="button" class="hidden text-[11px] text-slate-400 hover:text-slate-200">بستن</button>
+          </div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">لینک <code class="font-mono">/exec</code> پروژه سرور را وارد کن (یا از طریق لینک دعوت اختصاصی وارد شو):</p>
+          <input id="authServerUrlInput" dir="ltr" type="url" placeholder="https://script.google.com/macros/s/....../exec" class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/40" />
+          <button id="btnAuthSaveServer" type="button" class="w-full py-2 rounded-xl bg-slate-800 dark:bg-indigo-600 hover:bg-slate-700 dark:hover:bg-indigo-500 text-white text-xs font-bold transition">تست و اتصال به سرور</button>
+        </div>
+
+        <!-- Tabs: Login / Register -->
+        <div class="grid grid-cols-2 gap-1 bg-slate-100 dark:bg-slate-950 p-1 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-bold">
+          <button id="tabAuthLogin" type="button" class="py-2 rounded-lg bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-sm transition">ورود به حساب</button>
+          <button id="tabAuthRegister" type="button" class="py-2 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition">ساخت اکانت جدید</button>
+        </div>
+
+        <!-- Error / Status Box -->
+        <div id="authErrorBox" class="hidden p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-medium leading-relaxed"></div>
+
+        <!-- LOGIN FORM -->
+        <form id="formAuthLogin" class="space-y-3">
+          <div>
+            <label for="loginUsername" class="block text-xs font-semibold mb-1">نام کاربری (انگلیسی)</label>
+            <input id="loginUsername" dir="ltr" type="text" autocomplete="username" required placeholder="مثلاً kwan" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/40" />
+          </div>
+          <div>
+            <label for="loginPassword" class="block text-xs font-semibold mb-1">رمز عبور</label>
+            <div class="relative">
+              <input id="loginPassword" dir="ltr" type="password" autocomplete="current-password" required placeholder="••••••••" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2.5 pl-10 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40" />
+              <button type="button" data-toggle-pass="loginPassword" class="toggle-pass-btn absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-indigo-500 text-xs px-1">👁</button>
+            </div>
+          </div>
+          <label class="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer pt-0.5">
+            <input id="loginRememberMe" type="checkbox" checked class="w-4 h-4 accent-indigo-600 rounded" />
+            <span>مرا در این دستگاه به خاطر بسپار (ورود خودکار بعدی)</span>
+          </label>
+          <button id="btnSubmitLogin" type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold shadow-md shadow-indigo-500/20 transition flex items-center justify-center gap-2">
+            <span>ورود و رمزگشایی برنامه</span>
+          </button>
+        </form>
+
+        <!-- REGISTER FORM -->
+        <form id="formAuthRegister" class="hidden space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label for="regDisplayName" class="block text-xs font-semibold mb-1">نام نمایشی</label>
+              <input id="regDisplayName" type="text" required placeholder="مثلاً کوان" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40" />
+            </div>
+            <div>
+              <label for="regUsername" class="block text-xs font-semibold mb-1">نام کاربری (انگلیسی)</label>
+              <input id="regUsername" dir="ltr" type="text" autocomplete="username" required pattern="[A-Za-z0-9_-]{3,24}" placeholder="مثلاً kwan" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs sm:text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/40" />
+            </div>
+          </div>
+          <div>
+            <label for="regPassword" class="block text-xs font-semibold mb-1">رمز عبور شخصی (حداقل ۶ کاراکتر)</label>
+            <div class="relative">
+              <input id="regPassword" dir="ltr" type="password" autocomplete="new-password" required minlength="6" placeholder="یک رمز قوی انتخاب کن..." class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 pl-10 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40" />
+              <button type="button" data-toggle-pass="regPassword" class="toggle-pass-btn absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-indigo-500 text-xs px-1">👁</button>
+            </div>
+            <div id="regPassStrength" class="text-[10px] mt-1 text-slate-400"></div>
+          </div>
+          <div>
+            <label for="regPasswordConfirm" class="block text-xs font-semibold mb-1">تکرار رمز عبور</label>
+            <input id="regPasswordConfirm" dir="ltr" type="password" autocomplete="new-password" required minlength="6" placeholder="تکرار رمز عبور..." class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40" />
+          </div>
+          <div>
+            <label for="regInviteCode" class="block text-xs font-semibold mb-1">کد دعوت (Invite Code)</label>
+            <input id="regInviteCode" dir="ltr" type="text" required placeholder="مثلاً KWAN-2026" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs sm:text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/40" />
+          </div>
+          <label class="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+            <input id="regRememberMe" type="checkbox" checked class="w-4 h-4 accent-indigo-600 rounded" />
+            <span>مرا در این دستگاه به خاطر بسپار</span>
+          </label>
+          <div class="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed">
+            <strong>🔒 حریم خصوصی واقعی:</strong> اطلاعات تو قبل از ارسال در همین مرورگر رمزنگاری می‌شوند و حتی مدیر سرور هم نمی‌تواند آن‌ها را بخواند. <strong>اگر رمزت را فراموش کنی امکان بازیابی آن وجود ندارد</strong>؛ رمز را در جای مطمئن ذخیره کن.
+          </div>
+          <button id="btnSubmitRegister" type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold shadow-md shadow-emerald-500/20 transition">ساخت اکانت رمزنگاری‌شده</button>
+        </form>
+      </div>
+
+      <!-- Footer Theme Toggle on Auth Screen -->
+      <div class="flex items-center justify-center gap-3 text-[11px] text-slate-400">
+        <span>رمزنگاری محلی Web Crypto • بدون ارسال رمز به سرور</span>
+        <button id="btnAuthThemeToggle" type="button" class="underline hover:text-indigo-500">تغییر تم</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN APP SHELL (HIDDEN UNTIL AUTHENTICATED) ==================== -->
+  <div id="appShell" class="hidden">
+
   <!-- ==================== TOP HEADER ==================== -->
   <header class="sticky top-0 z-30 bg-white/85 dark:bg-slate-925/85 backdrop-blur-md border-b border-slate-200 dark:border-slate-800/80">
     <div class="max-w-7xl mx-auto px-3 sm:px-5 py-2.5">
@@ -118,12 +237,12 @@
       <div class="flex flex-wrap items-center justify-between gap-2.5">
         <!-- Brand + 2-Tab Navigation -->
         <div class="flex items-center gap-2 sm:gap-3">
-          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-md shadow-indigo-500/20 text-white shrink-0" title="KwanPlanner v3.0.1">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-md shadow-indigo-500/20 text-white shrink-0" title="KwanPlanner v3.5 E2EE">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
             </svg>
           </div>
-          <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20 whitespace-nowrap">v3.0.1</span>
+          <span id="headerVersionBadge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20 whitespace-nowrap">v3.5</span>
           <nav class="flex items-center bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-1 gap-1">
             <button id="navTabDaily" class="px-3 py-1.5 rounded-lg text-xs font-bold transition">فضای روزانه</button>
             <button id="navTabAnalytics" class="px-3 py-1.5 rounded-lg text-xs font-bold transition">گزارش هفته</button>
@@ -188,9 +307,14 @@
             <span class="hidden md:inline">دسته‌ها</span>
           </button>
 
-          <button id="btnOpenSync" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition" title="همگام‌سازی گوگل درایو و تنظیمات">
+          <button id="btnOpenSync" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition" title="همگام‌سازی رمزنگاری‌شده و بکاپ">
             <span id="syncDot" class="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
-            <span id="syncStatusText" class="hidden md:inline">درایو</span>
+            <span id="syncStatusText" class="hidden md:inline">همگام</span>
+          </button>
+
+          <button id="btnOpenAccount" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border border-indigo-500/25 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 transition" title="حساب کاربری و تنظیمات امنیتی">
+            <span id="headerUserInitial" class="w-4 h-4 rounded-full bg-indigo-600 text-white text-[10px] flex items-center justify-center shrink-0">ک</span>
+            <span id="headerUserName" class="hidden sm:inline max-w-[85px] truncate">کاربر</span>
           </button>
 
           <button id="btnThemeToggle" class="p-1.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition" title="تغییر تم">
@@ -689,49 +813,51 @@
     </div>
   </div>
 
-  <!-- ==================== SYNC, SETTINGS & BACKUP MODAL ==================== -->
+  <!-- ==================== E2EE ACCOUNT, SYNC, INVITE & BACKUP MODAL ==================== -->
   <div id="syncModal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-5">
     <div id="syncModalBackdrop" class="fixed inset-0 bg-slate-950/65 backdrop-blur-sm"></div>
     <div class="relative z-10 w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl">
       <div class="sticky top-0 z-10 flex items-center justify-between px-5 py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800">
         <div>
-          <h3 class="text-base font-bold">همگام‌سازی گوگل درایو، بکاپ و تنظیمات</h3>
-          <p class="text-xs text-slate-500 dark:text-slate-400">پشتیبانی از صف آفلاین و محافظ تداخل نسخه (Conflict Guard)</p>
+          <h3 class="text-base font-bold">حساب کاربری، همگام‌سازی رمزنگاری‌شده و تنظیمات</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">رمزنگاری سرتاسری AES-256-GCM • صف آفلاین و محافظ تداخل</p>
         </div>
         <button id="btnCloseSyncModal" class="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
         </button>
       </div>
 
-      <div class="flex border-b border-slate-200 dark:border-slate-800 px-5 pt-2 gap-4 text-xs font-semibold">
-        <button id="tabSyncSettings" class="pb-2.5 border-b-2 border-indigo-500 text-indigo-600 dark:text-indigo-400">اتصال، بکاپ و سقف ظرفیت</button>
-        <button id="tabSyncGuide" class="pb-2.5 border-b-2 border-transparent text-slate-500">راهنمای Apps Script + نصب دسکتاپ</button>
+      <div class="flex border-b border-slate-200 dark:border-slate-800 px-5 pt-2 gap-4 text-xs font-semibold overflow-x-auto">
+        <button id="tabSyncSettings" class="pb-2.5 border-b-2 border-indigo-500 text-indigo-600 dark:text-indigo-400 whitespace-nowrap">همگام‌سازی و بکاپ</button>
+        <button id="tabSyncAccount" class="pb-2.5 border-b-2 border-transparent text-slate-500 whitespace-nowrap">حساب کاربری</button>
+        <button id="tabSyncGuide" class="pb-2.5 border-b-2 border-transparent text-slate-500 whitespace-nowrap">راهنمای امنیت و نصب</button>
       </div>
 
-      <!-- Tab 1 -->
+      <!-- Tab 1: Sync, Capacity & Backup -->
       <div id="panelSyncSettings" class="p-5 space-y-5">
-        <div class="space-y-3">
-          <div>
-            <label for="inputScriptUrl" class="block text-xs font-semibold mb-1">لینک وب‌اپ Google Apps Script</label>
-            <input id="inputScriptUrl" dir="ltr" type="url" placeholder="https://script.google.com/macros/s/....../exec" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs font-mono" />
-          </div>
-          <div>
-            <label for="inputSecretToken" class="block text-xs font-semibold mb-1">کلید امنیتی اختیاری (Secret Token)</label>
-            <input id="inputSecretToken" dir="ltr" type="password" placeholder="باید با SECRET_TOKEN در کد اسکریپت یکی باشد" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs font-mono" />
-          </div>
-          <label class="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 cursor-pointer">
+        <div class="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2">
+            <span class="text-base">🔒</span>
             <div>
-              <div class="text-xs font-semibold">همگام‌سازی خودکار هوشمند (Auto-Pull + Sync Lock)</div>
-              <div class="text-[11px] text-slate-500">دریافت خودکار هنگام باز کردن برنامه، صف ارسال منظم بدون تداخل حین تایپ و پشتیبانی از حالت آفلاین</div>
+              <div class="font-bold text-emerald-700 dark:text-emerald-300">رمزنگاری سرتاسری فعال است (Zero-Knowledge)</div>
+              <div id="syncAccountSummary" class="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">حساب فعال: ...</div>
             </div>
-            <input id="toggleAutoSync" type="checkbox" class="w-4 h-4 accent-indigo-600 rounded" />
-          </label>
+          </div>
+          <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-lg bg-emerald-600 text-white">AES-256-GCM</span>
         </div>
 
+        <label class="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 cursor-pointer">
+          <div>
+            <div class="text-xs font-semibold">همگام‌سازی خودکار هوشمند (Auto-Pull + Sync Lock)</div>
+            <div class="text-[11px] text-slate-500">دریافت خودکار هنگام باز کردن برنامه، صف ارسال منظم بدون تداخل حین تایپ و پشتیبانی از حالت آفلاین</div>
+          </div>
+          <input id="toggleAutoSync" type="checkbox" class="w-4 h-4 accent-indigo-600 rounded" />
+        </label>
+
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          <button id="btnSyncPush" class="px-3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition">ارسال به درایو (Push)</button>
-          <button id="btnSyncPull" class="px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition">دریافت از درایو (Pull)</button>
-          <button id="btnSyncTest" class="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold transition">تست اتصال</button>
+          <button id="btnSyncPush" class="px-3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition">ارسال رمزنگاری‌شده (Push)</button>
+          <button id="btnSyncPull" class="px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition">دریافت و رمزگشایی (Pull)</button>
+          <button id="btnSyncTest" class="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold transition">تست اتصال سرور</button>
         </div>
         <div id="lastSyncInfo" class="text-[11px] text-slate-500 text-center"></div>
 
@@ -750,9 +876,12 @@
           </div>
         </div>
 
-        <!-- Local JSON Backup -->
-        <div class="pt-4 border-t border-slate-200 dark:border-slate-800">
-          <h4 class="text-xs font-bold mb-2.5">بکاپ و بازیابی محلی (JSON)</h4>
+        <!-- Local JSON Backup & Migration -->
+        <div class="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+          <div>
+            <h4 class="text-xs font-bold">بکاپ محلی و انتقال اطلاعات نسخه قبلی (JSON)</h4>
+            <p class="text-[11px] text-slate-500 mt-0.5">برای آوردن تمام تسک‌ها و آرشیو نسخه قبلی (v3.0.1) به حساب رمزنگاری‌شده، فایل بکاپ JSON را بازیابی کن تا خودکار رمزنگاری و روی سرور ذخیره شود.</p>
+          </div>
           <div class="flex gap-2.5">
             <button id="btnExportJson" class="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold transition">دانلود بکاپ JSON</button>
             <label class="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold transition text-center cursor-pointer">
@@ -760,32 +889,149 @@
               <input id="inputImportJson" type="file" accept=".json" class="hidden" />
             </label>
           </div>
+          <button id="btnImportLegacyLocal" type="button" class="hidden w-full py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-xs font-bold transition">
+            انتقال یک‌کلیکه داده‌های محلی نسخه v3.0.1 همین دستگاه
+          </button>
         </div>
       </div>
 
-      <!-- Tab 2 -->
-      <div id="panelSyncGuide" class="hidden p-5 space-y-4">
-        <div class="p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-xs leading-relaxed">
-          <strong class="block mb-1 text-indigo-600 dark:text-indigo-400">راه‌اندازی سریع گوگل درایو (۴ مرحله):</strong>
-          <ol class="list-decimal list-inside space-y-1.5 text-slate-700 dark:text-slate-300">
-            <li>وارد <a href="https://script.google.com" target="_blank" class="text-indigo-500 underline font-semibold">script.google.com</a> شوید و <strong>New Project</strong> بزنید.</li>
-            <li>کد زیر را کپی و جایگزین کد ویرایشگر کنید (فایل <code>planner_db.json</code> خودکار در درایو ساخته می‌شود).</li>
-            <li>روی <strong>Deploy &gt; New deployment</strong> کلیک کنید، نوع را <strong>Web app</strong>، گزینه <em>Execute as</em> را <strong>Me</strong> و <em>Who has access</em> را <strong>Anyone</strong> بگذارید و Deploy کنید.</li>
-            <li>لینک ساخته‌شده را در تب «اتصال» وارد کنید.</li>
-          </ol>
-        </div>
-
-        <div class="relative">
-          <div class="flex items-center justify-between bg-slate-800 text-slate-200 px-3.5 py-2 rounded-t-xl text-xs">
-            <span class="font-mono">Code.gs (پشتیبانی از Conflict Guard و Token)</span>
-            <button id="btnCopyAppsScript" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold transition">کپی کد</button>
+      <!-- Tab 2: Account, Change Password, Logout & Admin-Only Panel -->
+      <div id="panelSyncAccount" class="hidden p-5 space-y-5">
+        <!-- Profile Card + Logout -->
+        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div id="accountModalAvatar" class="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white font-extrabold text-base flex items-center justify-center">ک</div>
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span id="accountModalDisplayName" class="text-sm font-extrabold">...</span>
+                <span id="accountAdminBadge" class="hidden text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30">مدیر سیستم</span>
+              </div>
+              <div id="accountModalUsername" dir="ltr" class="text-xs font-mono text-slate-500">@...</div>
+            </div>
           </div>
-          <pre id="appsScriptCodeBlock" dir="ltr" class="bg-slate-950 text-emerald-300 p-3.5 rounded-b-xl text-[11px] font-mono overflow-x-auto leading-relaxed max-h-64"></pre>
+          <button id="btnLogout" type="button" class="px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-600 dark:text-rose-400 border border-rose-500/30 text-xs font-bold transition">
+            خروج از حساب
+          </button>
         </div>
 
-        <div class="p-3.5 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs leading-relaxed">
-          <strong class="block mb-1">نصب به عنوان اپلیکیشن مستقل روی لپ‌تاپ:</strong>
-          فایل <code>planner.html</code> را در مرورگر Chrome یا Edge باز کنید، از منوی سه‌نقطه بالا گزینه <strong>Save and share &gt; Create shortcut</strong> (یا در Edge گزینه <strong>Apps &gt; Install this site as an app</strong>) را بزنید و تیک <strong>Open as window</strong> را فعال کنید تا بدون نوار آدرس دقیقاً شبیه یک برنامه ویندوز اجرا شود.
+        <!-- Change Password Form (Visible to all users) -->
+        <form id="formChangePassword" class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
+          <div>
+            <h4 class="text-xs font-bold">🔑 تغییر رمز عبور (همراه با بازرمزنگاری کامل اطلاعات)</h4>
+            <p class="text-[11px] text-slate-500 mt-0.5">پس از تغییر رمز، تمام داده‌های تو با کلید جدید رمزنگاری و روی سرور جایگزین می‌شوند.</p>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input id="chgCurrentPass" dir="ltr" type="password" required placeholder="رمز فعلی" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs" />
+            <input id="chgNewPass" dir="ltr" type="password" required minlength="6" placeholder="رمز جدید (حداقل ۶)" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs" />
+            <input id="chgConfirmPass" dir="ltr" type="password" required minlength="6" placeholder="تکرار رمز جدید" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs" />
+          </div>
+          <button id="btnSubmitChangePass" type="submit" class="px-4 py-2 rounded-xl bg-slate-800 dark:bg-emerald-600 hover:bg-slate-700 dark:hover:bg-emerald-500 text-white text-xs font-bold transition">تغییر رمز عبور</button>
+        </form>
+
+        <!-- ==================== ADMIN-ONLY MANAGEMENT SECTION ==================== -->
+        <div id="adminPanelSection" class="hidden space-y-4 pt-3 border-t-2 border-indigo-500/20">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 class="text-sm font-extrabold text-indigo-600 dark:text-indigo-400">🛡️ پنل مدیریت ظرفیت و کاربران</h4>
+              <p class="text-[11px] text-slate-500 mt-0.5">فقط برای حساب مدیر قابل مشاهده است • بدون دسترسی به محتوای رمزنگاری‌شده کاربران</p>
+            </div>
+            <button id="btnAdminRefresh" type="button" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-semibold transition">به‌روزرسانی</button>
+          </div>
+
+          <!-- 1. Capacity, Invite Code & Registration Controls -->
+          <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-xs font-bold">ظرفیت سرور و وضعیت ثبت‌نام</div>
+              <span id="adminCapacitySummary" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 tabular-nums">در حال دریافت...</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="adminMaxUsersInput" class="block text-[11px] text-slate-500 mb-1">سقف کل کاربران (شامل خودت):</label>
+                <div class="flex items-center gap-1.5">
+                  <button id="btnAdminDecCap" type="button" class="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-sm transition">-</button>
+                  <input id="adminMaxUsersInput" type="number" min="1" max="50" value="4" class="flex-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-1.5 text-xs text-center font-bold tabular-nums" />
+                  <button id="btnAdminIncCap" type="button" class="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-sm transition">+</button>
+                </div>
+                <p id="adminSlotsHint" class="text-[10px] text-slate-400 mt-1 tabular-nums">پیش‌فرض: خودت + ۳ کاربر دیگر = ۴ نفر</p>
+              </div>
+              <div>
+                <label for="adminInviteCodeInput" class="block text-[11px] text-slate-500 mb-1">کد دعوت فعال (Invite Code):</label>
+                <input id="adminInviteCodeInput" dir="ltr" type="text" placeholder="KWAN-2026" class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs font-mono" />
+              </div>
+            </div>
+
+            <label class="flex items-center justify-between p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 cursor-pointer">
+              <div>
+                <div class="text-xs font-semibold">ثبت‌نام کاربر جدید باز باشد</div>
+                <div class="text-[10px] text-slate-500">پس از ثبت‌نام دوستانت می‌توانی این گزینه را خاموش کنی تا هیچ اکانت جدیدی ساخته نشود</div>
+              </div>
+              <input id="adminAllowRegToggle" type="checkbox" checked class="w-4 h-4 accent-emerald-600 rounded" />
+            </label>
+
+            <button id="btnAdminSaveSettings" type="button" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition">ذخیره تنظیمات ظرفیت و ثبت‌نام روی سرور</button>
+          </div>
+
+          <!-- 2. Secret Invite Link Generator (Admin-Only) -->
+          <div class="p-4 rounded-2xl bg-indigo-500/5 dark:bg-indigo-500/10 border border-indigo-500/20 space-y-3">
+            <div>
+              <h4 class="text-xs font-bold text-indigo-700 dark:text-indigo-300">🔗 ساخت لینک دعوت مخفی برای کاربر جدید</h4>
+              <p class="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">این لینک آدرس سرور را به‌صورت مخفی منتقل می‌کند؛ دوستت بدون دیدن آدرس اسکریپت متصل می‌شود و خودش یوزرنیم و رمز اختصاصی‌اش را می‌سازد.</p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label for="inviteGenBaseUrl" class="block text-[11px] text-slate-500 mb-1">آدرس صفحه برنامه:</label>
+                <input id="inviteGenBaseUrl" dir="ltr" type="url" class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-2 text-xs font-mono" />
+              </div>
+              <div>
+                <label for="inviteGenCode" class="block text-[11px] text-slate-500 mb-1">کد دعوت داخل لینک:</label>
+                <input id="inviteGenCode" dir="ltr" type="text" placeholder="KWAN-2026" class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-2 text-xs font-mono" />
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btnGenerateInviteLink" type="button" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition">ساخت و کپی لینک دعوت</button>
+              <button id="btnInviteUseProdUrl" type="button" class="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition">آدرس اصلی گیت‌هاب</button>
+            </div>
+            <input id="inviteGeneratedOutput" dir="ltr" type="text" readonly placeholder="لینک دعوت ساخته شده اینجا نمایش داده می‌شود..." class="hidden w-full bg-white dark:bg-slate-950 border border-indigo-500/30 rounded-xl px-3 py-2 text-[11px] font-mono text-indigo-600 dark:text-indigo-300" />
+          </div>
+
+          <!-- 3. Registered Users List (Metadata Only — Zero-Knowledge) -->
+          <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h4 class="text-xs font-bold">👥 کاربران ثبت‌شده روی سرور</h4>
+              <span class="text-[10px] text-slate-400">محتوای تسک‌ها کاملاً رمزنگاری‌شده است</span>
+            </div>
+            <ul id="adminUsersList" class="space-y-1.5 text-xs">
+              <li class="text-slate-400 text-center py-3">در حال بارگیری لیست...</li>
+            </ul>
+          </div>
+
+          <!-- 4. Server URL Setting (Admin-Only — Hidden from normal users) -->
+          <div class="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
+            <label for="inputScriptUrl" class="block text-xs font-semibold text-slate-500">آدرس سرور متصل‌شده (فقط قابل مشاهده برای مدیر)</label>
+            <div class="flex gap-2">
+              <input id="inputScriptUrl" dir="ltr" type="url" placeholder="https://script.google.com/macros/s/....../exec" class="flex-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs font-mono" />
+              <button id="btnSaveServerUrlInModal" type="button" class="px-3 py-2 rounded-xl bg-slate-800 dark:bg-indigo-600 text-white text-xs font-semibold shrink-0">ذخیره</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 3: Security & Install Guide -->
+      <div id="panelSyncGuide" class="hidden p-5 space-y-4 text-xs leading-relaxed">
+        <div class="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 space-y-1.5">
+          <strong class="block text-emerald-700 dark:text-emerald-300">چطور امنیت و حریم خصوصی تضمین می‌شود؟</strong>
+          <ul class="list-disc list-inside space-y-1 text-slate-700 dark:text-slate-300">
+            <li>رمز عبور تو هرگز به سرور ارسال نمی‌شود؛ مرورگر با الگوریتم <code>PBKDF2-SHA256</code> (۱۰۰٬۰۰۰ دور) دو کلید جداگانه می‌سازد.</li>
+            <li>کلید اول فقط برای ورود به سرور است و کلید دوم در دستگاه خودت می‌ماند تا تمام تسک‌ها و یادداشت‌ها قبل از ارسال با <code>AES-256-GCM</code> رمزنگاری شوند.</li>
+            <li>فایل ذخیره‌شده هر کاربر در گوگل درایو فقط یک متن ناخوانای رمزنگاری‌شده است.</li>
+            <li>در صورت خروج از حساب (Logout)، تمام کلیدها و نسخه محلی داده‌ها از حافظه مرورگر پاک می‌شوند.</li>
+          </ul>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+          <strong class="block mb-1">نصب روی گوشی و لپ‌تاپ (PWA):</strong>
+          در مرورگر Chrome گوشی از منوی سه‌نقطه گزینه <strong>Add to Home screen / Install app</strong> و در لپ‌تاپ گزینه <strong>Install KwanPlanner</strong> را بزن تا دقیقاً شبیه یک اپلیکیشن مستقل اجرا شود.
         </div>
       </div>
     </div>
@@ -1285,6 +1531,8 @@
     </div>
   </div>
 
+  </div><!-- /#appShell -->
+
   <!-- ==================== TOAST CONTAINER ==================== -->
   <div id="toastContainer" class="fixed bottom-4 left-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
@@ -1352,13 +1600,18 @@
       }
 
       /* =========================================================
-         2. CONSTANTS, TAGS, PRIORITIES & STATE
+         2. CONSTANTS, E2EE KEYS, TAGS, PRIORITIES & STATE
          ========================================================= */
-      const TEST_SANDBOX_MODE = false; // نسخه نهایی KwanPlanner v3.0
-      const STORAGE_KEY = TEST_SANDBOX_MODE ? 'kwanplanner_v3_test_sandbox' : 'persian_weekly_planner_v2';
-      const LEGACY_V1_KEY = 'persian_weekly_planner_v1';
-      const SYNC_CONFIG_KEY = TEST_SANDBOX_MODE ? 'kwanplanner_v3_test_sync' : 'persian_weekly_planner_sync_v2';
+      const V35_TEST_MODE = false; // نسخه نهایی KwanPlanner v3.5 E2EE
+      const PROD_SITE_URL = 'https://kwantrader.github.io/DailyPlanner/';
+      const KEY_PREFIX = V35_TEST_MODE ? 'kp_v35_test_' : 'kp_v35_';
+      const VAULT_SERVER_KEY = KEY_PREFIX + 'server_url';
+      const SESSION_KEY = KEY_PREFIX + 'session';
+      const USER_DATA_PREFIX = KEY_PREFIX + 'data_';
+      const USER_SYNC_PREFIX = KEY_PREFIX + 'sync_';
+      const LEGACY_V2_KEY = 'persian_weekly_planner_v2';
       const THEME_KEY = 'persian_weekly_planner_theme';
+      const KDF_ITERATIONS = 100000;
 
       const PRIORITIES = {
         normal:   { label: 'عادی',  dot: 'bg-slate-400', badge: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 border-slate-200 dark:border-slate-700' },
@@ -1505,26 +1758,68 @@
         return base;
       }
 
-      function loadData() {
+      function getUserDataKey(uname) { return USER_DATA_PREFIX + uname; }
+      function getUserSyncKey(uname) { return USER_SYNC_PREFIX + uname; }
+
+      function loadServerUrl() {
+        try { return (localStorage.getItem(VAULT_SERVER_KEY) || '').trim(); } catch { return ''; }
+      }
+      function saveServerUrl(url) {
+        vaultServerUrl = (url || '').trim();
         try {
-          const raw = localStorage.getItem(STORAGE_KEY) || (TEST_SANDBOX_MODE ? null : localStorage.getItem(LEGACY_V1_KEY));
+          if (vaultServerUrl) localStorage.setItem(VAULT_SERVER_KEY, vaultServerUrl);
+          else localStorage.removeItem(VAULT_SERVER_KEY);
+        } catch {}
+      }
+
+      function loadSession() {
+        try {
+          const raw = localStorage.getItem(SESSION_KEY) || sessionStorage.getItem(SESSION_KEY);
+          if (!raw) return null;
+          const s = JSON.parse(raw);
+          if (s && s.username && s.authKey && s.encKeyRawB64) return s;
+          return null;
+        } catch {
+          return null;
+        }
+      }
+      function saveSession(sessionObj, remember = true) {
+        currentSession = sessionObj;
+        try {
+          localStorage.removeItem(SESSION_KEY);
+          sessionStorage.removeItem(SESSION_KEY);
+          if (sessionObj) {
+            const store = remember ? localStorage : sessionStorage;
+            store.setItem(SESSION_KEY, JSON.stringify({ ...sessionObj, remember }));
+          }
+        } catch {}
+      }
+
+      function loadUserData(uname) {
+        if (!uname) return createDefaultData();
+        try {
+          const raw = localStorage.getItem(getUserDataKey(uname));
           return raw ? normalizeData(JSON.parse(raw)) : createDefaultData();
         } catch {
           return createDefaultData();
         }
       }
 
-      function loadSyncConfig() {
+      function loadUserSyncConfig(uname) {
+        const def = { autoSync: true, lastSync: null, lastSyncedRemoteModified: null, pendingSync: false };
+        if (!uname) return def;
         try {
-          const raw = localStorage.getItem(SYNC_CONFIG_KEY);
-          return raw ? JSON.parse(raw) : { url: '', token: '', autoSync: false, lastSync: null, lastSyncedRemoteModified: null, pendingSync: false };
+          const raw = localStorage.getItem(getUserSyncKey(uname));
+          return raw ? { ...def, ...JSON.parse(raw) } : def;
         } catch {
-          return { url: '', token: '', autoSync: false, lastSync: null, lastSyncedRemoteModified: null, pendingSync: false };
+          return def;
         }
       }
 
-      let appData = loadData();
-      let syncConfig = loadSyncConfig();
+      let vaultServerUrl = loadServerUrl();
+      let currentSession = loadSession();
+      let appData = currentSession ? loadUserData(currentSession.username) : createDefaultData();
+      let syncConfig = currentSession ? loadUserSyncConfig(currentSession.username) : loadUserSyncConfig(null);
       let selectedDate = toNoon(new Date());
       let activeView = 'daily'; // 'daily' | 'analytics'
       let activePriorityFilter = 'all';
@@ -1576,18 +1871,21 @@
       function flushLocalStorage() {
         clearTimeout(saveLocalTimer);
         saveLocalTimer = null;
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appData)); } catch {}
+        if (!currentSession?.username) return;
+        try { localStorage.setItem(getUserDataKey(currentSession.username), JSON.stringify(appData)); } catch {}
       }
 
       function saveData(triggerSync = true) {
+        if (!currentSession?.username) return;
         appData.lastModified = new Date().toISOString();
         clearTimeout(saveLocalTimer);
+        const targetKey = getUserDataKey(currentSession.username);
         saveLocalTimer = setTimeout(() => {
           saveLocalTimer = null;
-          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appData)); } catch {}
+          try { localStorage.setItem(targetKey, JSON.stringify(appData)); } catch {}
         }, 120);
 
-        if (!TEST_SANDBOX_MODE && triggerSync && syncConfig.autoSync && syncConfig.url) {
+        if (triggerSync && syncConfig.autoSync && vaultServerUrl) {
           syncConfig.pendingSync = true;
           saveSyncConfig();
           if (navigator.onLine) {
@@ -1601,7 +1899,9 @@
       }
 
       function saveSyncConfig() {
-        try { localStorage.setItem(SYNC_CONFIG_KEY, JSON.stringify(syncConfig)); } catch {}
+        if (currentSession?.username) {
+          try { localStorage.setItem(getUserSyncKey(currentSession.username), JSON.stringify(syncConfig)); } catch {}
+        }
         updateSyncIndicator();
       }
 
@@ -3654,63 +3954,237 @@
       }
 
       /* =========================================================
-         13. GOOGLE DRIVE SYNC (OFFLINE QUEUE + CONFLICT GUARD)
+         13. E2EE CRYPTO ENGINE (AES-256-GCM + PBKDF2) & VAULT SYNC
          ========================================================= */
-      const APPS_SCRIPT_TEMPLATE = `const FILE_NAME = 'planner_db.json';
-const SECRET_TOKEN = ''; // اختیاری: رمز امنیتی مشترک با وب‌اپ
-
-function getOrCreateFile() {
-  const files = DriveApp.getFilesByName(FILE_NAME);
-  if (files.hasNext()) return files.next();
-  return DriveApp.createFile(FILE_NAME, '{}', MimeType.PLAIN_TEXT);
-}
-
-function jsonResponse(obj) {
-  return ContentService
-    .createTextOutput(JSON.stringify(obj))
-    .setMimeType(ContentService.MimeType.JSON);
-}
-
-function doGet(e) {
-  try {
-    const token = (e && e.parameter && e.parameter.token) ? e.parameter.token : '';
-    if (SECRET_TOKEN && token !== SECRET_TOKEN) return jsonResponse({ ok: false, error: 'Unauthorized' });
-    const file = getOrCreateFile();
-    const raw = file.getBlob().getDataAsString() || '{}';
-    return jsonResponse({ ok: true, data: JSON.parse(raw) });
-  } catch (err) {
-    return jsonResponse({ ok: false, error: err.toString() });
-  }
-}
-
-function doPost(e) {
-  try {
-    const payload = JSON.parse(e.postData.contents);
-    if (SECRET_TOKEN && payload.token !== SECRET_TOKEN) return jsonResponse({ ok: false, error: 'Unauthorized' });
-    const file = getOrCreateFile();
-    const currentRaw = file.getBlob().getDataAsString() || '{}';
-    const currentData = JSON.parse(currentRaw);
-
-    // Conflict Guard check
-    if (!payload.force && currentData && currentData.lastModified && payload.expectedLastModified) {
-      if (new Date(currentData.lastModified).getTime() > new Date(payload.expectedLastModified).getTime()) {
-        return jsonResponse({
-          ok: false,
-          conflict: true,
-          remoteLastModified: currentData.lastModified,
-          remoteData: currentData
-        });
+      function bytesToBase64(bytes) {
+        let bin = '';
+        const chunk = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunk) {
+          bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+        }
+        return btoa(bin);
       }
-    }
 
-    file.setContent(JSON.stringify(payload.data));
-    return jsonResponse({ ok: true, lastModified: payload.data.lastModified });
-  } catch (err) {
-    return jsonResponse({ ok: false, error: err.toString() });
-  }
-}`;
+      function base64ToBytes(b64) {
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return bytes;
+      }
 
-      document.getElementById('appsScriptCodeBlock').textContent = APPS_SCRIPT_TEMPLATE;
+      function utf8ToBase64Url(str) {
+        const bytes = new TextEncoder().encode(str);
+        return bytesToBase64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      }
+
+      function base64UrlToUtf8(b64url) {
+        let b64 = String(b64url).replace(/-/g, '+').replace(/_/g, '/');
+        while (b64.length % 4) b64 += '=';
+        return new TextDecoder().decode(base64ToBytes(b64));
+      }
+
+      function ensureWebCrypto() {
+        if (!window.crypto || !window.crypto.subtle) {
+          throw new Error('مرورگر در حالت ناامن است و Web Crypto API در دسترس نیست (صفحه را با HTTPS یا فایل محلی در کروم باز کنید)');
+        }
+      }
+
+      function generateRandomSaltB64() {
+        ensureWebCrypto();
+        const salt = new Uint8Array(16);
+        crypto.getRandomValues(salt);
+        return bytesToBase64(salt);
+      }
+
+      async function deriveKeysFromPassword(password, saltB64, iterations = KDF_ITERATIONS) {
+        ensureWebCrypto();
+        const pwBytes = new TextEncoder().encode(password);
+        const baseKey = await crypto.subtle.importKey('raw', pwBytes, 'PBKDF2', false, ['deriveBits']);
+        const bits = await crypto.subtle.deriveBits(
+          { name: 'PBKDF2', salt: base64ToBytes(saltB64), iterations: Number(iterations) || KDF_ITERATIONS, hash: 'SHA-256' },
+          baseKey,
+          512
+        );
+        const allBytes = new Uint8Array(bits);
+        const encKeyRawB64 = bytesToBase64(allBytes.slice(0, 32));
+        const authKey = bytesToBase64(allBytes.slice(32, 64));
+        return { encKeyRawB64, authKey };
+      }
+
+      async function encryptObjectE2EE(dataObj, encKeyRawB64) {
+        ensureWebCrypto();
+        const key = await crypto.subtle.importKey('raw', base64ToBytes(encKeyRawB64), { name: 'AES-GCM' }, false, ['encrypt']);
+        const iv = new Uint8Array(12);
+        crypto.getRandomValues(iv);
+        const plainBytes = new TextEncoder().encode(JSON.stringify(dataObj));
+        const cipherBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plainBytes);
+        return {
+          v: 1,
+          alg: 'AES-GCM',
+          iv: bytesToBase64(iv),
+          ct: bytesToBase64(new Uint8Array(cipherBuf))
+        };
+      }
+
+      async function decryptObjectE2EE(encObj, encKeyRawB64) {
+        ensureWebCrypto();
+        if (!encObj || !encObj.iv || !encObj.ct) throw new Error('ساختار داده رمزنگاری‌شده نامعتبر است');
+        const key = await crypto.subtle.importKey('raw', base64ToBytes(encKeyRawB64), { name: 'AES-GCM' }, false, ['decrypt']);
+        const plainBuf = await crypto.subtle.decrypt(
+          { name: 'AES-GCM', iv: base64ToBytes(encObj.iv) },
+          key,
+          base64ToBytes(encObj.ct)
+        );
+        return JSON.parse(new TextDecoder().decode(plainBuf));
+      }
+
+      async function vaultApiPost(payload, customUrl = null) {
+        const targetUrl = (customUrl || vaultServerUrl || '').trim();
+        if (!targetUrl) throw new Error('آدرس سرور تنظیم نشده است');
+        const res = await fetch(targetUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload),
+          redirect: 'follow'
+        });
+        const text = await res.text();
+        try {
+          return JSON.parse(text);
+        } catch {
+          throw new Error('پاسخ نامعتبر از سرور؛ مطمئن شوید لینک Web app درست و دسترسی روی Anyone است');
+        }
+      }
+
+      // ---- Secret Invite Link Parser (#setup=...) ----
+      function processInviteHashIfPresent() {
+        const hash = window.location.hash || '';
+        const match = hash.match(/setup=([A-Za-z0-9_-]+)/);
+        if (!match) return null;
+        try {
+          const decoded = JSON.parse(base64UrlToUtf8(match[1]));
+          if (!decoded || typeof decoded.u !== 'string' || !decoded.u.startsWith('https://script.google.com/macros/s/')) {
+            return null;
+          }
+          // Clean secret hash from URL bar immediately
+          try {
+            history.replaceState(null, '', window.location.pathname + window.location.search);
+          } catch {
+            window.location.hash = '';
+          }
+          if (currentSession) {
+            showToast('شما هم‌اکنون وارد حساب خود هستید؛ برای استفاده از لینک دعوت ابتدا خروج بزنید', 'info');
+            return null;
+          }
+          saveServerUrl(decoded.u);
+          return { url: decoded.u, inviteCode: decoded.c ? String(decoded.c) : '' };
+        } catch {
+          return null;
+        }
+      }
+
+      // ---- Auth Screen & Workspace Switching ----
+      function setAuthError(msg = '') {
+        const box = document.getElementById('authErrorBox');
+        if (!msg) {
+          box.classList.add('hidden');
+          box.textContent = '';
+        } else {
+          box.textContent = msg;
+          box.classList.remove('hidden');
+        }
+      }
+
+      function updateAuthServerUI(forceEdit = false) {
+        const connBar = document.getElementById('authServerConnectedBar');
+        const setupBox = document.getElementById('authServerSetupBox');
+        const cancelBtn = document.getElementById('btnAuthCancelServerEdit');
+        document.getElementById('authServerUrlInput').value = '';
+
+        if (vaultServerUrl && !forceEdit) {
+          connBar.classList.remove('hidden');
+          setupBox.classList.add('hidden');
+        } else {
+          connBar.classList.add('hidden');
+          setupBox.classList.remove('hidden');
+          cancelBtn.classList.toggle('hidden', !vaultServerUrl);
+        }
+      }
+
+      function switchAuthTab(tab) {
+        setAuthError('');
+        const isReg = tab === 'register';
+        document.getElementById('formAuthLogin').classList.toggle('hidden', isReg);
+        document.getElementById('formAuthRegister').classList.toggle('hidden', !isReg);
+        document.getElementById('tabAuthLogin').className = !isReg
+          ? 'py-2 rounded-lg bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-sm transition'
+          : 'py-2 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition';
+        document.getElementById('tabAuthRegister').className = isReg
+          ? 'py-2 rounded-lg bg-white dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 shadow-sm transition'
+          : 'py-2 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition';
+      }
+
+      function updateHeaderUserChip() {
+        if (!currentSession) return;
+        const name = currentSession.displayName || currentSession.username || 'کاربر';
+        const initial = name.trim().charAt(0).toUpperCase() || 'ک';
+        const isAdmin = !!currentSession.isAdmin;
+        document.getElementById('headerUserName').textContent = name;
+        document.getElementById('headerUserInitial').textContent = initial;
+        document.getElementById('accountModalDisplayName').textContent = name;
+        document.getElementById('accountModalUsername').textContent = '@' + currentSession.username;
+        document.getElementById('accountModalAvatar').textContent = initial;
+        document.getElementById('accountAdminBadge').classList.toggle('hidden', !isAdmin);
+        document.getElementById('adminPanelSection').classList.toggle('hidden', !isAdmin);
+        document.getElementById('tabSyncAccount').textContent = isAdmin ? 'حساب کاربری و مدیریت' : 'حساب کاربری';
+        document.getElementById('syncAccountSummary').textContent = `حساب فعال: ${name} (@${currentSession.username})${isAdmin ? ' • مدیر' : ''}`;
+      }
+
+      function showAuthScreen(defaultTab = 'login', prefillInviteCode = '') {
+        document.getElementById('appShell').classList.add('hidden');
+        document.getElementById('authScreen').classList.remove('hidden');
+        updateAuthServerUI(false);
+        switchAuthTab(defaultTab);
+        if (prefillInviteCode) {
+          document.getElementById('regInviteCode').value = prefillInviteCode;
+        }
+      }
+
+      function showAppWorkspace() {
+        document.getElementById('authScreen').classList.add('hidden');
+        document.getElementById('appShell').classList.remove('hidden');
+        updateHeaderUserChip();
+        renderAll();
+      }
+
+      async function logoutCurrentUser() {
+        if (syncConfig.pendingSync && navigator.onLine && vaultServerUrl && currentSession) {
+          showToast('در حال ذخیره آخرین تغییرات پیش از خروج...', 'info');
+          await pushToDrive(true, false);
+        }
+        if (syncConfig.pendingSync) {
+          if (!confirm('تغییراتی وجود دارد که هنوز به سرور ارسال نشده‌اند. با خروج از حساب، نسخه محلی این دستگاه پاک می‌شود. مطمئنی؟')) return;
+        }
+        if (focusState.running) pauseFocusTimer();
+        clearTimeout(saveLocalTimer);
+        clearTimeout(autoSyncTimer);
+
+        const oldUname = currentSession?.username;
+        saveSession(null);
+        if (oldUname) {
+          try {
+            localStorage.removeItem(getUserDataKey(oldUname));
+            localStorage.removeItem(getUserSyncKey(oldUname));
+          } catch {}
+        }
+        appData = createDefaultData();
+        syncConfig = loadUserSyncConfig(null);
+        activeJournalTaskId = null;
+        closeSync();
+        if (!journalDrawer.classList.contains('hidden')) closeJournalDrawer();
+        document.getElementById('loginPassword').value = '';
+        showAuthScreen('login');
+        showToast('با موفقیت از حساب کاربری خارج شدید (حافظه محلی پاک‌سازی شد)', 'info');
+      }
 
       function updateSyncIndicator(state = null) {
         const dot = document.getElementById('syncDot');
@@ -3727,16 +4201,16 @@ function doPost(e) {
           txt.textContent = syncConfig.pendingSync ? 'آفلاین (در صف)' : 'آفلاین';
         } else if (state === 'error') {
           dot.className = 'w-2 h-2 rounded-full bg-rose-500';
-          txt.textContent = 'خطای درایو';
-        } else if (syncConfig.pendingSync && syncConfig.url) {
+          txt.textContent = 'خطای سرور';
+        } else if (syncConfig.pendingSync && vaultServerUrl) {
           dot.className = 'w-2 h-2 rounded-full bg-amber-500';
           txt.textContent = 'در انتظار سینک';
-        } else if (syncConfig.url) {
+        } else if (vaultServerUrl && currentSession) {
           dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
-          txt.textContent = 'متصل به درایو';
+          txt.textContent = 'همگام 🔒';
         } else {
           dot.className = 'w-2 h-2 rounded-full bg-slate-400';
-          txt.textContent = 'اتصال به درایو';
+          txt.textContent = 'سرور';
         }
 
         info.textContent = syncConfig.lastSync
@@ -3767,12 +4241,8 @@ function doPost(e) {
       }
 
       async function pushToDrive(silent = false, force = false) {
-        if (TEST_SANDBOX_MODE) {
-          if (!silent) showToast('در نسخه تست، ارسال به گوگل درایو برای حفظ اطلاعات واقعی غیرفعال است', 'warning');
-          return;
-        }
-        if (!syncConfig.url) {
-          if (!silent) showToast('ابتدا لینک وب‌اپ Apps Script را وارد کنید', 'error');
+        if (!currentSession || !vaultServerUrl) {
+          if (!silent) showToast('ابتدا وارد حساب کاربری خود شوید', 'error');
           return;
         }
         if (!navigator.onLine) {
@@ -3788,11 +4258,8 @@ function doPost(e) {
           return;
         }
         if (isPulling) {
-          if (silent) {
-            scheduleAutoSync(1500);
-          } else {
-            showToast('در حال دریافت از درایو؛ لطفاً یک لحظه صبر کنید', 'info');
-          }
+          if (silent) scheduleAutoSync(1500);
+          else showToast('در حال دریافت از سرور؛ لطفاً یک لحظه صبر کنید', 'info');
           return;
         }
 
@@ -3802,29 +4269,35 @@ function doPost(e) {
 
         isPushing = true;
         needsAnotherPush = false;
+        const sessionRef = currentSession;
         const snapshotData = JSON.parse(JSON.stringify(appData));
         const snapshotModified = snapshotData.lastModified;
 
         updateSyncIndicator('syncing');
         try {
-          const res = await fetch(syncConfig.url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({
-              token: syncConfig.token || '',
-              force,
-              expectedLastModified: syncConfig.lastSyncedRemoteModified || null,
-              data: snapshotData
-            }),
-            redirect: 'follow'
+          const encrypted = await encryptObjectE2EE(snapshotData, sessionRef.encKeyRawB64);
+          const result = await vaultApiPost({
+            action: 'push',
+            username: sessionRef.username,
+            authKey: sessionRef.authKey,
+            force,
+            expectedLastModified: syncConfig.lastSyncedRemoteModified || null,
+            lastModified: snapshotModified,
+            encrypted
           });
-          const result = await res.json();
 
           if (result.conflict) {
             isPushing = false;
             needsAnotherPush = false;
             updateSyncIndicator();
-            openConflictModal(result.remoteData, result.remoteLastModified);
+            if (result.remoteVault && result.remoteVault.encrypted) {
+              try {
+                const decryptedRemote = await decryptObjectE2EE(result.remoteVault.encrypted, sessionRef.encKeyRawB64);
+                openConflictModal(decryptedRemote, result.remoteLastModified);
+              } catch {
+                showToast('خطا در رمزگشایی نسخه سرور (احتمالاً رمز عبور روی دستگاه دیگر تغییر کرده است)', 'error');
+              }
+            }
             return;
           }
           if (!result.ok) throw new Error(result.error || 'خطای سرور');
@@ -3843,46 +4316,54 @@ function doPost(e) {
             syncConfig.pendingSync = false;
             saveSyncConfig();
           }
-          if (!silent) showToast('اطلاعات با موفقیت در گوگل درایو ذخیره شد', 'success');
+          if (!silent) showToast('اطلاعات رمزنگاری و با موفقیت روی سرور ذخیره شد 🔒', 'success');
         } catch (err) {
           isPushing = false;
           syncConfig.pendingSync = true;
           saveSyncConfig();
           updateSyncIndicator('error');
-          if (!silent) showToast('خطا در ارسال به درایو: ' + err.message, 'error');
+          if (!silent) showToast('خطا در ارسال به سرور: ' + err.message, 'error');
         }
       }
 
       async function pullFromDrive() {
-        if (TEST_SANDBOX_MODE) return showToast('در نسخه تست، دریافت از گوگل درایو غیرفعال است (از بازیابی JSON استفاده کنید)', 'warning');
-        if (!syncConfig.url) return showToast('ابتدا لینک وب‌اپ Apps Script را وارد کنید', 'error');
+        if (!currentSession || !vaultServerUrl) return showToast('ابتدا وارد حساب کاربری خود شوید', 'error');
         if (isPulling || isPushing) return showToast('عملیات همگام‌سازی دیگری در حال انجام است؛ لحظه‌ای صبر کنید', 'info');
 
         isPulling = true;
+        const sessionRef = currentSession;
         updateSyncIndicator('syncing');
         try {
-          const res = await fetch(`${syncConfig.url}?token=${encodeURIComponent(syncConfig.token || '')}`, { method: 'GET', redirect: 'follow' });
-          const result = await res.json();
+          const result = await vaultApiPost({
+            action: 'pull',
+            username: sessionRef.username,
+            authKey: sessionRef.authKey
+          });
           if (!result.ok) throw new Error(result.error || 'خطای سرور');
 
+          if (typeof result.isAdmin === 'boolean' && currentSession && currentSession.isAdmin !== result.isAdmin) {
+            saveSession({ ...currentSession, isAdmin: result.isAdmin }, currentSession.remember !== false);
+            updateHeaderUserChip();
+          }
           lastAutoPullMs = Date.now();
-          if (result.data && (result.data.days || result.data.weeks || result.data.routines || result.data.recurringTasks || result.data.inbox || result.data.dayTemplates)) {
-            appData = normalizeData(result.data);
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+          if (result.vault && result.vault.encrypted) {
+            const decrypted = await decryptObjectE2EE(result.vault.encrypted, sessionRef.encKeyRawB64);
+            appData = normalizeData(decrypted);
+            flushLocalStorage();
             syncConfig.lastSync = new Date().toISOString();
-            syncConfig.lastSyncedRemoteModified = appData.lastModified;
+            syncConfig.lastSyncedRemoteModified = result.vault.lastModified || appData.lastModified;
             syncConfig.pendingSync = false;
             saveSyncConfig();
             if (activeJournalTaskId) closeJournalDrawer();
             renderAll();
-            showToast('اطلاعات با موفقیت از گوگل درایو بارگیری شد', 'success');
+            showToast('اطلاعات رمزگشایی و با موفقیت بارگیری شد 🔒', 'success');
           } else {
             updateSyncIndicator();
-            showToast('فایل درایو خالی است؛ ابتدا ارسال (Push) را بزنید', 'info');
+            showToast('فایل ابری این حساب خالی است؛ ابتدا ارسال (Push) را بزنید', 'info');
           }
         } catch (err) {
           updateSyncIndicator('error');
-          showToast('خطا در دریافت از درایو: ' + err.message, 'error');
+          showToast('خطا در دریافت/رمزگشایی: ' + err.message, 'error');
         } finally {
           isPulling = false;
           updateSyncIndicator();
@@ -3890,8 +4371,7 @@ function doPost(e) {
       }
 
       async function autoPullFromDrive(reason = 'auto') {
-        if (TEST_SANDBOX_MODE) return;
-        if (!syncConfig.url || !syncConfig.autoSync || !navigator.onLine) return;
+        if (!currentSession || !vaultServerUrl || !syncConfig.autoSync || !navigator.onLine) return;
         if (isPushing || isPulling) return;
         if (!document.getElementById('conflictModal').classList.contains('hidden')) return;
 
@@ -3912,27 +4392,34 @@ function doPost(e) {
 
         isPulling = true;
         lastAutoPullMs = Date.now();
+        const sessionRef = currentSession;
         const localModifiedBeforePull = appData.lastModified;
         updateSyncIndicator('syncing');
         try {
-          const res = await fetch(`${syncConfig.url}?token=${encodeURIComponent(syncConfig.token || '')}`, { method: 'GET', redirect: 'follow' });
-          const result = await res.json();
-          if (!result.ok || !result.data) return;
-
-          // Abort applying remote if user started editing locally during the fetch
+          const result = await vaultApiPost({
+            action: 'pull',
+            username: sessionRef.username,
+            authKey: sessionRef.authKey
+          });
+          if (!result.ok) return;
+          if (!currentSession || currentSession.username !== sessionRef.username) return;
+          if (typeof result.isAdmin === 'boolean' && currentSession.isAdmin !== result.isAdmin) {
+            saveSession({ ...currentSession, isAdmin: result.isAdmin }, currentSession.remember !== false);
+            updateHeaderUserChip();
+          }
+          if (!result.vault || !result.vault.encrypted) return;
           if (syncConfig.pendingSync || appData.lastModified !== localModifiedBeforePull) return;
 
-          const hasRemotePayload = result.data.days || result.data.weeks || result.data.routines || result.data.recurringTasks || result.data.inbox || result.data.dayTemplates;
-          if (!hasRemotePayload) return;
-
-          const remoteMs = result.data.lastModified ? new Date(result.data.lastModified).getTime() : 0;
+          const remoteLastMod = result.vault.lastModified || null;
+          const remoteMs = remoteLastMod ? new Date(remoteLastMod).getTime() : 0;
           const localMs = appData.lastModified ? new Date(appData.lastModified).getTime() : 0;
 
           if (remoteMs > localMs) {
-            appData = normalizeData(result.data);
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+            const decrypted = await decryptObjectE2EE(result.vault.encrypted, sessionRef.encKeyRawB64);
+            appData = normalizeData(decrypted);
+            flushLocalStorage();
             syncConfig.lastSync = new Date().toISOString();
-            syncConfig.lastSyncedRemoteModified = appData.lastModified;
+            syncConfig.lastSyncedRemoteModified = remoteLastMod || appData.lastModified;
             syncConfig.pendingSync = false;
             saveSyncConfig();
             if (activeJournalTaskId) {
@@ -3941,10 +4428,9 @@ function doPost(e) {
               else closeJournalDrawer();
             }
             renderAll();
-            showToast('آخرین تغییرات از گوگل درایو دریافت شد ✓', 'info');
-          } else if (remoteMs > 0 && result.data.lastModified) {
-            // Keep baseline timestamp synchronized so next push never triggers false conflict
-            syncConfig.lastSyncedRemoteModified = result.data.lastModified;
+            showToast('آخرین تغییرات رمزنگاری‌شده از سرور دریافت شد ✓', 'info');
+          } else if (remoteMs > 0 && remoteLastMod) {
+            syncConfig.lastSyncedRemoteModified = remoteLastMod;
             syncConfig.lastSync = new Date().toISOString();
             saveSyncConfig();
           }
@@ -4742,7 +5228,7 @@ function doPost(e) {
       /* =========================================================
          13.7 v3.0 PACKAGE 2: FOCUS TIMER & DAY TEMPLATES ENGINE
          ========================================================= */
-      const BASE_DOC_TITLE = TEST_SANDBOX_MODE ? 'KwanPlanner v3.0 (Test)' : 'KwanPlanner';
+      const BASE_DOC_TITLE = V35_TEST_MODE ? 'KwanPlanner v3.5 E2EE (Test)' : 'KwanPlanner';
       const FOCUS_RING_CIRCUMFERENCE = 2 * Math.PI * 78; // ~490.09
       const focusModal = document.getElementById('focusModal');
       const floatingFocusBar = document.getElementById('floatingFocusBar');
@@ -5436,37 +5922,209 @@ function doPost(e) {
         showToast('۷ دسته پیش‌فرض بازگردانی شد', 'info');
       });
 
-      // Sync & Settings Modal Events
+      // Sync, Account & Settings Modal Events
       const syncModal = document.getElementById('syncModal');
-      document.getElementById('btnOpenSync').addEventListener('click', () => {
-        document.getElementById('inputScriptUrl').value = syncConfig.url || '';
-        document.getElementById('inputSecretToken').value = syncConfig.token || '';
+      const tSet = document.getElementById('tabSyncSettings');
+      const tAcc = document.getElementById('tabSyncAccount');
+      const tGui = document.getElementById('tabSyncGuide');
+      const pSet = document.getElementById('panelSyncSettings');
+      const pAcc = document.getElementById('panelSyncAccount');
+      const pGui = document.getElementById('panelSyncGuide');
+
+      function switchSyncModalTab(tab) {
+        const actCls = 'pb-2.5 border-b-2 border-indigo-500 text-indigo-600 dark:text-indigo-400 whitespace-nowrap';
+        const idleCls = 'pb-2.5 border-b-2 border-transparent text-slate-500 whitespace-nowrap';
+        pSet.classList.toggle('hidden', tab !== 'settings');
+        pAcc.classList.toggle('hidden', tab !== 'account');
+        pGui.classList.toggle('hidden', tab !== 'guide');
+        tSet.className = tab === 'settings' ? actCls : idleCls;
+        tAcc.className = tab === 'account' ? actCls : idleCls;
+        tGui.className = tab === 'guide' ? actCls : idleCls;
+      }
+
+      let adminStatusCache = null;
+
+      function updateAdminSlotsHint() {
+        const maxVal = Math.max(1, Number(document.getElementById('adminMaxUsersInput').value) || 4);
+        const curCount = adminStatusCache ? adminStatusCache.userCount : 1;
+        const othersMax = Math.max(0, maxVal - 1);
+        const freeSlots = Math.max(0, maxVal - curCount);
+        document.getElementById('adminSlotsHint').textContent = `ظرفیت کل: خودت + ${toFa(othersMax)} کاربر دیگر (${toFa(freeSlots)} جای خالی)`;
+      }
+
+      function renderAdminStatusUI(data) {
+        if (!data || !data.settings) return;
+        adminStatusCache = data;
+        const s = data.settings;
+        const userCount = Number(data.userCount) || (data.users ? data.users.length : 0);
+        const freeSlots = Math.max(0, s.maxUsers - userCount);
+
+        document.getElementById('adminCapacitySummary').textContent = `${toFa(userCount)} از ${toFa(s.maxUsers)} کاربر (${toFa(freeSlots)} جای خالی)`;
+        document.getElementById('adminMaxUsersInput').min = String(Math.max(1, userCount));
+        document.getElementById('adminMaxUsersInput').value = String(s.maxUsers);
+        document.getElementById('adminInviteCodeInput').value = s.inviteCode || '';
+        document.getElementById('adminAllowRegToggle').checked = !!s.allowRegistration;
+        if (s.inviteCode) {
+          document.getElementById('inviteGenCode').value = s.inviteCode;
+        }
+        updateAdminSlotsHint();
+
+        const ul = document.getElementById('adminUsersList');
+        ul.innerHTML = '';
+        const users = Array.isArray(data.users) ? data.users : [];
+        if (users.length === 0) {
+          ul.innerHTML = `<li class="text-slate-400 text-center py-3">کاربری ثبت نشده است.</li>`;
+          return;
+        }
+        users.forEach(u => {
+          const li = document.createElement('li');
+          li.className = 'flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800';
+          li.innerHTML = `
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="font-bold truncate">${escapeHtml(u.displayName || u.username)}</span>
+                <span dir="ltr" class="text-[11px] font-mono text-slate-400">@${escapeHtml(u.username)}</span>
+                ${u.isAdmin ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-300">مدیر</span>' : ''}
+              </div>
+              <div class="text-[10px] text-slate-400 mt-0.5 tabular-nums">عضویت: ${formatShamsiTimestamp(u.createdAt)}</div>
+            </div>
+            ${u.isAdmin ? '' : '<button type="button" class="adm-rm-user px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 text-[11px] font-semibold transition shrink-0">حذف</button>'}
+          `;
+          const rmBtn = li.querySelector('.adm-rm-user');
+          if (rmBtn) {
+            rmBtn.addEventListener('click', async () => {
+              if (!confirm(`حساب کاربر «${u.displayName || u.username}» (@${u.username}) و فایل رمزنگاری‌شده او از سرور حذف شوند تا یک ظرفیت آزاد شود؟`)) return;
+              rmBtn.disabled = true;
+              rmBtn.textContent = '...';
+              try {
+                const res = await vaultApiPost({
+                  action: 'admin_remove_user',
+                  username: currentSession.username,
+                  authKey: currentSession.authKey,
+                  targetUsername: u.username
+                });
+                if (!res.ok) throw new Error(res.error || 'خطا در حذف کاربر');
+                renderAdminStatusUI(res);
+                showToast(`کاربر @${u.username} حذف و ظرفیت او آزاد شد`, 'info');
+              } catch (err) {
+                showToast(err.message, 'error');
+                rmBtn.disabled = false;
+                rmBtn.textContent = 'حذف';
+              }
+            });
+          }
+          ul.appendChild(li);
+        });
+      }
+
+      async function loadAdminStatus() {
+        if (!currentSession?.isAdmin || !vaultServerUrl) return;
+        document.getElementById('adminCapacitySummary').textContent = 'در حال دریافت...';
+        try {
+          const res = await vaultApiPost({
+            action: 'admin_get_status',
+            username: currentSession.username,
+            authKey: currentSession.authKey
+          });
+          if (!res.ok) throw new Error(res.error || 'عدم دسترسی');
+          renderAdminStatusUI(res);
+        } catch (err) {
+          document.getElementById('adminCapacitySummary').textContent = 'خطا در بارگیری';
+          document.getElementById('adminUsersList').innerHTML = `<li class="text-rose-500 text-center py-2">${escapeHtml(err.message)}</li>`;
+        }
+      }
+
+      function openSyncModal(defaultTab = 'settings') {
+        if (currentSession?.isAdmin) {
+          document.getElementById('inputScriptUrl').value = vaultServerUrl || '';
+        } else {
+          document.getElementById('inputScriptUrl').value = '';
+        }
         document.getElementById('toggleAutoSync').checked = !!syncConfig.autoSync;
         document.getElementById('inputPeriodCap').value = appData.settings.periodCapHours;
         document.getElementById('inputDailyCap').value = appData.settings.dailyCapHours;
+        const baseDefault = location.protocol === 'file:' ? PROD_SITE_URL : (location.origin + location.pathname);
+        document.getElementById('inviteGenBaseUrl').value = baseDefault;
+        document.getElementById('inviteGeneratedOutput').classList.add('hidden');
+        // Show one-click legacy local import if v3.0.1 localStorage exists on this origin
+        const hasLegacy = !!localStorage.getItem(LEGACY_V2_KEY);
+        document.getElementById('btnImportLegacyLocal').classList.toggle('hidden', !hasLegacy);
+        updateHeaderUserChip();
         updateSyncIndicator();
+        switchSyncModalTab(defaultTab);
         syncModal.classList.remove('hidden');
         syncModal.classList.add('flex');
-      });
+        if (defaultTab === 'account' && currentSession?.isAdmin) loadAdminStatus();
+      }
+
+      document.getElementById('btnOpenSync').addEventListener('click', () => openSyncModal('settings'));
+      document.getElementById('btnOpenAccount').addEventListener('click', () => openSyncModal('account'));
       const closeSync = () => { syncModal.classList.add('hidden'); syncModal.classList.remove('flex'); };
       document.getElementById('btnCloseSyncModal').addEventListener('click', closeSync);
       document.getElementById('syncModalBackdrop').addEventListener('click', closeSync);
 
-      const tSet = document.getElementById('tabSyncSettings'), tGui = document.getElementById('tabSyncGuide');
-      const pSet = document.getElementById('panelSyncSettings'), pGui = document.getElementById('panelSyncGuide');
-      tSet.addEventListener('click', () => {
-        pSet.classList.remove('hidden'); pGui.classList.add('hidden');
-        tSet.className = 'pb-2.5 border-b-2 border-indigo-500 text-indigo-600 dark:text-indigo-400';
-        tGui.className = 'pb-2.5 border-b-2 border-transparent text-slate-500';
+      tSet.addEventListener('click', () => switchSyncModalTab('settings'));
+      tAcc.addEventListener('click', () => {
+        switchSyncModalTab('account');
+        if (currentSession?.isAdmin) loadAdminStatus();
       });
-      tGui.addEventListener('click', () => {
-        pGui.classList.remove('hidden'); pSet.classList.add('hidden');
-        tGui.className = 'pb-2.5 border-b-2 border-indigo-500 text-indigo-600 dark:text-indigo-400';
-        tSet.className = 'pb-2.5 border-b-2 border-transparent text-slate-500';
+      tGui.addEventListener('click', () => switchSyncModalTab('guide'));
+
+      // Admin Panel Controls Listeners
+      document.getElementById('btnAdminRefresh').addEventListener('click', loadAdminStatus);
+      document.getElementById('btnAdminIncCap').addEventListener('click', () => {
+        const inp = document.getElementById('adminMaxUsersInput');
+        inp.value = String(Math.min(50, (Number(inp.value) || 4) + 1));
+        updateAdminSlotsHint();
+      });
+      document.getElementById('btnAdminDecCap').addEventListener('click', () => {
+        const inp = document.getElementById('adminMaxUsersInput');
+        const minAllowed = Math.max(1, adminStatusCache ? adminStatusCache.userCount : 1);
+        inp.value = String(Math.max(minAllowed, (Number(inp.value) || 4) - 1));
+        updateAdminSlotsHint();
+      });
+      document.getElementById('adminMaxUsersInput').addEventListener('input', updateAdminSlotsHint);
+
+      document.getElementById('btnAdminSaveSettings').addEventListener('click', async () => {
+        if (!currentSession?.isAdmin) return;
+        const maxUsers = Math.floor(Number(document.getElementById('adminMaxUsersInput').value) || 4);
+        const allowRegistration = document.getElementById('adminAllowRegToggle').checked;
+        const inviteCode = document.getElementById('adminInviteCodeInput').value.trim();
+        if (inviteCode.length < 3) return showToast('کد دعوت باید حداقل ۳ کاراکتر باشد', 'error');
+
+        const btn = document.getElementById('btnAdminSaveSettings');
+        btn.disabled = true;
+        btn.textContent = 'در حال ذخیره روی سرور...';
+        try {
+          const res = await vaultApiPost({
+            action: 'admin_update_settings',
+            username: currentSession.username,
+            authKey: currentSession.authKey,
+            maxUsers,
+            allowRegistration,
+            inviteCode
+          });
+          if (!res.ok) throw new Error(res.error || 'خطا در ذخیره تنظیمات');
+          renderAdminStatusUI(res);
+          showToast('تنظیمات ظرفیت، ثبت‌نام و کد دعوت روی سرور ذخیره شد ✓', 'success');
+        } catch (err) {
+          showToast(err.message, 'error');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'ذخیره تنظیمات ظرفیت و ثبت‌نام روی سرور';
+        }
       });
 
-      document.getElementById('inputScriptUrl').addEventListener('input', e => { syncConfig.url = e.target.value.trim(); saveSyncConfig(); });
-      document.getElementById('inputSecretToken').addEventListener('input', e => { syncConfig.token = e.target.value.trim(); saveSyncConfig(); });
+      document.getElementById('btnSaveServerUrlInModal').addEventListener('click', async () => {
+        const u = document.getElementById('inputScriptUrl').value.trim();
+        if (!u.startsWith('https://script.google.com/macros/s/')) {
+          return showToast('لینک سرور باید با https://script.google.com/macros/s/ شروع شود', 'error');
+        }
+        saveServerUrl(u);
+        updateSyncIndicator();
+        showToast('آدرس سرور ذخیره شد', 'success');
+      });
+
       document.getElementById('toggleAutoSync').addEventListener('change', e => { syncConfig.autoSync = e.target.checked; saveSyncConfig(); });
       document.getElementById('inputPeriodCap').addEventListener('change', e => { appData.settings.periodCapHours = Number(e.target.value) || 4.5; saveData(); renderDailyWorkspace(); });
       document.getElementById('inputDailyCap').addEventListener('change', e => { appData.settings.dailyCapHours = Number(e.target.value) || 12; saveData(); renderDailyWorkspace(); });
@@ -5474,22 +6132,117 @@ function doPost(e) {
       document.getElementById('btnSyncPush').addEventListener('click', () => pushToDrive(false, false));
       document.getElementById('btnSyncPull').addEventListener('click', pullFromDrive);
       document.getElementById('btnSyncTest').addEventListener('click', async () => {
-        if (!syncConfig.url) return showToast('لینک وب‌اپ را وارد کنید', 'error');
+        if (!vaultServerUrl) return showToast('آدرس سرور تنظیم نشده است', 'error');
         try {
-          const r = await fetch(`${syncConfig.url}?token=${encodeURIComponent(syncConfig.token || '')}`, { redirect: 'follow' });
-          const j = await r.json();
+          const j = await vaultApiPost({ action: 'ping' });
           if (!j.ok) throw new Error(j.error || 'عدم دسترسی');
-          showToast('اتصال به گوگل درایو برقرار است!', 'success');
+          showToast(currentSession?.isAdmin ? `اتصال به سرور E2EE برقرار است! (کاربران: ${toFa(j.userCount || 0)} از ${toFa(j.maxUsers || 0)})` : 'اتصال به سرور رمزنگاری‌شده برقرار است 🔒', 'success');
         } catch (err) { showToast('اتصال ناموفق: ' + err.message, 'error'); }
       });
 
-      document.getElementById('btnCopyAppsScript').addEventListener('click', () => {
-        const ta = document.createElement('textarea');
-        ta.value = APPS_SCRIPT_TEMPLATE;
-        document.body.appendChild(ta);
-        ta.select();
-        try { document.execCommand('copy'); showToast('کد Apps Script کپی شد', 'success'); } catch { showToast('کپی ناموفق بود', 'error'); }
-        document.body.removeChild(ta);
+      // Secret Invite Link Generator
+      document.getElementById('btnInviteUseProdUrl').addEventListener('click', () => {
+        document.getElementById('inviteGenBaseUrl').value = PROD_SITE_URL;
+      });
+      document.getElementById('btnGenerateInviteLink').addEventListener('click', () => {
+        if (!vaultServerUrl) return showToast('آدرس سرور متصل نیست', 'error');
+        const baseUrl = (document.getElementById('inviteGenBaseUrl').value.trim() || PROD_SITE_URL).split('#')[0];
+        const code = document.getElementById('inviteGenCode').value.trim();
+        const payload = code ? { u: vaultServerUrl, c: code } : { u: vaultServerUrl };
+        const encoded = utf8ToBase64Url(JSON.stringify(payload));
+        const inviteLink = `${baseUrl}#setup=${encoded}`;
+        const outInp = document.getElementById('inviteGeneratedOutput');
+        outInp.value = inviteLink;
+        outInp.classList.remove('hidden');
+        outInp.select();
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(inviteLink);
+          } else {
+            document.execCommand('copy');
+          }
+          showToast('لینک دعوت مخفی ساخته و کپی شد 🔗', 'success');
+        } catch {
+          showToast('لینک دعوت ساخته شد؛ آن را از کادر زیر کپی کن', 'info');
+        }
+      });
+
+      // Change Password Handler
+      document.getElementById('formChangePassword').addEventListener('submit', async e => {
+        e.preventDefault();
+        if (!currentSession) return;
+        const curPass = document.getElementById('chgCurrentPass').value;
+        const newPass = document.getElementById('chgNewPass').value;
+        const confirmPass = document.getElementById('chgConfirmPass').value;
+        if (newPass.length < 6) return showToast('رمز عبور جدید باید حداقل ۶ کاراکتر باشد', 'error');
+        if (newPass !== confirmPass) return showToast('رمز جدید و تکرار آن یکسان نیستند', 'error');
+
+        const btn = document.getElementById('btnSubmitChangePass');
+        btn.disabled = true;
+        btn.textContent = 'در حال بازرمزنگاری...';
+        try {
+          const curDerived = await deriveKeysFromPassword(curPass, currentSession.salt, currentSession.kdfIterations || KDF_ITERATIONS);
+          if (curDerived.authKey !== currentSession.authKey) {
+            throw new Error('رمز عبور فعلی اشتباه است');
+          }
+          const newSalt = generateRandomSaltB64();
+          const newDerived = await deriveKeysFromPassword(newPass, newSalt, KDF_ITERATIONS);
+          appData.lastModified = new Date().toISOString();
+          const reEncrypted = await encryptObjectE2EE(appData, newDerived.encKeyRawB64);
+
+          const res = await vaultApiPost({
+            action: 'change_password',
+            username: currentSession.username,
+            authKey: currentSession.authKey,
+            newSalt,
+            newKdfIterations: KDF_ITERATIONS,
+            newAuthKey: newDerived.authKey,
+            lastModified: appData.lastModified,
+            encrypted: reEncrypted
+          });
+          if (!res.ok) throw new Error(res.error || 'خطا در تغییر رمز');
+
+          const updatedSession = {
+            ...currentSession,
+            salt: newSalt,
+            kdfIterations: KDF_ITERATIONS,
+            authKey: newDerived.authKey,
+            encKeyRawB64: newDerived.encKeyRawB64
+          };
+          saveSession(updatedSession, currentSession.remember !== false);
+          syncConfig.lastSync = new Date().toISOString();
+          syncConfig.lastSyncedRemoteModified = res.lastModified || appData.lastModified;
+          syncConfig.pendingSync = false;
+          saveSyncConfig();
+          flushLocalStorage();
+
+          document.getElementById('chgCurrentPass').value = '';
+          document.getElementById('chgNewPass').value = '';
+          document.getElementById('chgConfirmPass').value = '';
+          showToast('رمز عبور تغییر یافت و کل داده‌ها با کلید جدید رمزنگاری شدند 🔒', 'success');
+        } catch (err) {
+          showToast(err.message, 'error');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'تغییر رمز عبور';
+        }
+      });
+
+      document.getElementById('btnLogout').addEventListener('click', logoutCurrentUser);
+
+      // Legacy v3.0.1 local migration button
+      document.getElementById('btnImportLegacyLocal').addEventListener('click', () => {
+        const raw = localStorage.getItem(LEGACY_V2_KEY);
+        if (!raw) return showToast('داده محلی نسخه قبلی یافت نشد', 'warning');
+        if (!confirm('تمام داده‌های نسخه v3.0.1 همین دستگاه جایگزین داده‌های فعلی این حساب شوند و روی سرور رمزنگاری شوند؟')) return;
+        try {
+          appData = normalizeData(JSON.parse(raw));
+          saveData(true);
+          renderAll();
+          showToast('داده‌های نسخه قبلی منتقل شدند و در حال رمزنگاری و ارسال هستند ✓', 'success');
+        } catch {
+          showToast('خطا در خواندن داده‌های نسخه قبلی', 'error');
+        }
       });
 
       document.getElementById('btnExportJson').addEventListener('click', exportJsonBackup);
@@ -5500,9 +6253,9 @@ function doPost(e) {
         reader.onload = ev => {
           try {
             appData = normalizeData(JSON.parse(ev.target.result));
-            saveData();
+            saveData(true);
             renderAll();
-            showToast('بکاپ با موفقیت بازیابی شد', 'success');
+            showToast('بکاپ بازیابی شد و به صورت رمزنگاری‌شده به سرور ارسال می‌شود', 'success');
           } catch { showToast('فایل JSON معتبر نیست', 'error'); }
           e.target.value = '';
         };
@@ -5513,14 +6266,14 @@ function doPost(e) {
       document.getElementById('btnConflictUseRemote').addEventListener('click', () => {
         if (pendingConflictRemote) {
           appData = normalizeData(pendingConflictRemote);
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+          flushLocalStorage();
           syncConfig.lastSyncedRemoteModified = appData.lastModified;
           syncConfig.lastSync = new Date().toISOString();
           syncConfig.pendingSync = false;
           saveSyncConfig();
           if (activeJournalTaskId) closeJournalDrawer();
           renderAll();
-          showToast('نسخه جدیدتر گوگل درایو بارگیری شد', 'success');
+          showToast('نسخه جدیدتر سرور رمزگشایی و بارگیری شد', 'success');
         }
         closeConflictModal();
       });
@@ -5533,11 +6286,214 @@ function doPost(e) {
       // Online / Offline Auto-Sync Queue + Auto-Pull on App Resume
       window.addEventListener('online', () => {
         updateSyncIndicator();
-        if (syncConfig.pendingSync && syncConfig.autoSync && syncConfig.url) {
+        if (currentSession && syncConfig.pendingSync && syncConfig.autoSync && vaultServerUrl) {
           showToast('اینترنت وصل شد؛ در حال ارسال تغییرات صف...', 'info');
           pushToDrive(true, false);
         } else {
           autoPullFromDrive('resume');
+        }
+      });
+
+      // ---- AUTH SCREEN EVENT LISTENERS ----
+      document.getElementById('btnAuthThemeToggle').addEventListener('click', () => {
+        const isDark = document.documentElement.classList.toggle('dark');
+        localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light');
+      });
+      document.getElementById('tabAuthLogin').addEventListener('click', () => switchAuthTab('login'));
+      document.getElementById('tabAuthRegister').addEventListener('click', () => switchAuthTab('register'));
+      document.getElementById('btnAuthChangeServer').addEventListener('click', () => updateAuthServerUI(true));
+      document.getElementById('btnAuthCancelServerEdit').addEventListener('click', () => updateAuthServerUI(false));
+
+      document.querySelectorAll('.toggle-pass-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const inp = document.getElementById(btn.dataset.togglePass);
+          if (!inp) return;
+          inp.type = inp.type === 'password' ? 'text' : 'password';
+        });
+      });
+
+      document.getElementById('regPassword').addEventListener('input', e => {
+        const v = e.target.value;
+        const el = document.getElementById('regPassStrength');
+        if (!v) { el.textContent = ''; return; }
+        let score = 0;
+        if (v.length >= 6) score++;
+        if (v.length >= 10) score++;
+        if (/[A-Z]/.test(v) && /[a-z]/.test(v)) score++;
+        if (/[0-9]/.test(v)) score++;
+        if (/[^A-Za-z0-9]/.test(v)) score++;
+        if (score <= 1) { el.textContent = 'قدرت رمز: ضعیف (حداقل ۸ کاراکتر و ترکیبی توصیه می‌شود)'; el.className = 'text-[10px] mt-1 text-rose-500 font-semibold'; }
+        else if (score <= 3) { el.textContent = 'قدرت رمز: متوسط'; el.className = 'text-[10px] mt-1 text-amber-500 font-semibold'; }
+        else { el.textContent = 'قدرت رمز: قوی ✓'; el.className = 'text-[10px] mt-1 text-emerald-500 font-semibold'; }
+      });
+
+      document.getElementById('btnAuthSaveServer').addEventListener('click', async () => {
+        setAuthError('');
+        const u = document.getElementById('authServerUrlInput').value.trim();
+        if (!u.startsWith('https://script.google.com/macros/s/')) {
+          return setAuthError('لینک واردشده معتبر نیست؛ لینک وب‌اپ Google Apps Script باید با https://script.google.com/macros/s/ شروع شود و به /exec ختم شود.');
+        }
+        const btn = document.getElementById('btnAuthSaveServer');
+        btn.disabled = true;
+        btn.textContent = 'در حال تست اتصال به سرور...';
+        try {
+          const res = await vaultApiPost({ action: 'ping' }, u);
+          if (!res.ok) throw new Error(res.error || 'پاسخ نامعتبر از سرور');
+          saveServerUrl(u);
+          updateAuthServerUI(false);
+          showToast(`اتصال موفق! سرور نسخه ${res.version || '3.5'} آماده است`, 'success');
+        } catch (err) {
+          setAuthError('اتصال به سرور ناموفق بود: ' + err.message);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'تست و اتصال به سرور';
+        }
+      });
+
+      // Register Submit
+      document.getElementById('formAuthRegister').addEventListener('submit', async e => {
+        e.preventDefault();
+        setAuthError('');
+        if (!vaultServerUrl) return setAuthError('ابتدا آدرس سرور را در کادر بالا وارد و متصل کنید.');
+
+        const displayName = document.getElementById('regDisplayName').value.trim();
+        const username = document.getElementById('regUsername').value.trim().toLowerCase();
+        const password = document.getElementById('regPassword').value;
+        const confirmPass = document.getElementById('regPasswordConfirm').value;
+        const inviteCode = document.getElementById('regInviteCode').value.trim();
+        const remember = document.getElementById('regRememberMe').checked;
+
+        if (!/^[a-z0-9_-]{3,24}$/.test(username)) {
+          return setAuthError('نام کاربری باید ۳ تا ۲۴ کاراکتر انگلیسی (حروف کوچک، عدد، _ یا -) باشد.');
+        }
+        if (password.length < 6) return setAuthError('رمز عبور باید حداقل ۶ کاراکتر باشد.');
+        if (password !== confirmPass) return setAuthError('رمز عبور و تکرار آن یکسان نیستند.');
+        if (!inviteCode) return setAuthError('لطفاً کد دعوت را وارد کنید.');
+
+        const btn = document.getElementById('btnSubmitRegister');
+        btn.disabled = true;
+        btn.textContent = 'در حال تولید کلید AES-256 و ساخت اکانت...';
+        try {
+          const salt = generateRandomSaltB64();
+          const { encKeyRawB64, authKey } = await deriveKeysFromPassword(password, salt, KDF_ITERATIONS);
+          const initialData = createDefaultData();
+          const encrypted = await encryptObjectE2EE(initialData, encKeyRawB64);
+
+          const res = await vaultApiPost({
+            action: 'register',
+            inviteCode,
+            username,
+            displayName: displayName || username,
+            salt,
+            kdfIterations: KDF_ITERATIONS,
+            authKey,
+            lastModified: initialData.lastModified,
+            encrypted
+          });
+          if (!res.ok) throw new Error(res.error || 'ثبت‌نام ناموفق بود');
+
+          const newSession = {
+            username,
+            displayName: res.user?.displayName || displayName || username,
+            isAdmin: !!res.user?.isAdmin,
+            salt,
+            kdfIterations: KDF_ITERATIONS,
+            authKey,
+            encKeyRawB64,
+            loggedInAt: new Date().toISOString()
+          };
+          saveSession(newSession, remember);
+          appData = initialData;
+          syncConfig = {
+            autoSync: true,
+            lastSync: new Date().toISOString(),
+            lastSyncedRemoteModified: initialData.lastModified,
+            pendingSync: false
+          };
+          flushLocalStorage();
+          saveSyncConfig();
+
+          document.getElementById('regPassword').value = '';
+          document.getElementById('regPasswordConfirm').value = '';
+          showAppWorkspace();
+          showToast(`خوش آمدی ${newSession.displayName}! حساب رمزنگاری‌شده تو ساخته شد 🔒`, 'success');
+        } catch (err) {
+          setAuthError(err.message);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'ساخت اکانت رمزنگاری‌شده';
+        }
+      });
+
+      // Login Submit
+      document.getElementById('formAuthLogin').addEventListener('submit', async e => {
+        e.preventDefault();
+        setAuthError('');
+        if (!vaultServerUrl) return setAuthError('ابتدا آدرس سرور را در کادر بالا وارد و متصل کنید.');
+
+        const username = document.getElementById('loginUsername').value.trim().toLowerCase();
+        const password = document.getElementById('loginPassword').value;
+        const remember = document.getElementById('loginRememberMe').checked;
+        if (!username || !password) return setAuthError('نام کاربری و رمز عبور را وارد کنید.');
+
+        const btn = document.getElementById('btnSubmitLogin');
+        btn.disabled = true;
+        btn.textContent = 'در حال بررسی و رمزگشایی داده‌ها...';
+        try {
+          const saltRes = await vaultApiPost({ action: 'get_salt', username });
+          if (!saltRes.ok) throw new Error(saltRes.error || 'نام کاربری یا رمز عبور اشتباه است');
+
+          const kdfIter = Number(saltRes.kdfIterations) || KDF_ITERATIONS;
+          const { encKeyRawB64, authKey } = await deriveKeysFromPassword(password, saltRes.salt, kdfIter);
+
+          const loginRes = await vaultApiPost({ action: 'login', username, authKey });
+          if (!loginRes.ok) throw new Error(loginRes.error || 'نام کاربری یا رمز عبور اشتباه است');
+
+          let loadedData = createDefaultData();
+          let remoteMod = loadedData.lastModified;
+          if (loginRes.vault && loginRes.vault.encrypted) {
+            const decrypted = await decryptObjectE2EE(loginRes.vault.encrypted, encKeyRawB64);
+            loadedData = normalizeData(decrypted);
+            remoteMod = loginRes.vault.lastModified || loadedData.lastModified;
+          }
+
+          const newSession = {
+            username,
+            displayName: loginRes.user?.displayName || saltRes.displayName || username,
+            isAdmin: !!loginRes.user?.isAdmin,
+            salt: saltRes.salt,
+            kdfIterations: kdfIter,
+            authKey,
+            encKeyRawB64,
+            loggedInAt: new Date().toISOString()
+          };
+          saveSession(newSession, remember);
+          appData = loadedData;
+          syncConfig = {
+            autoSync: true,
+            lastSync: new Date().toISOString(),
+            lastSyncedRemoteModified: remoteMod,
+            pendingSync: false
+          };
+          flushLocalStorage();
+          saveSyncConfig();
+
+          document.getElementById('loginPassword').value = '';
+          showAppWorkspace();
+          showToast(`خوش برگشتی ${newSession.displayName}! داده‌ها رمزگشایی شدند 🔓`, 'success');
+        } catch (err) {
+          setAuthError(err.message);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'ورود و رمزگشایی برنامه';
+        }
+      });
+
+      window.addEventListener('hashchange', () => {
+        const invite = processInviteHashIfPresent();
+        if (invite) {
+          showAuthScreen(invite.inviteCode ? 'register' : 'login', invite.inviteCode);
+          showToast('سرور اختصاصی از طریق لینک دعوت متصل شد 🔒', 'success');
         }
       });
       window.addEventListener('offline', () => updateSyncIndicator());
@@ -5930,6 +6886,7 @@ function doPost(e) {
 
       // Keyboard Shortcuts (Ctrl+K & Escape)
       document.addEventListener('keydown', e => {
+        if (!currentSession) return;
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
           e.preventDefault();
           openSearchModal();
@@ -5949,9 +6906,20 @@ function doPost(e) {
         }
       });
 
-      // Start
-      renderAll();
-      autoPullFromDrive('startup');
+      // Start (Bootstrap E2EE Auth or Active Session)
+      const inviteInfo = processInviteHashIfPresent();
+      if (currentSession && vaultServerUrl) {
+        showAppWorkspace();
+        autoPullFromDrive('startup');
+      } else {
+        if (currentSession && !vaultServerUrl) saveSession(null);
+        if (inviteInfo) {
+          showAuthScreen(inviteInfo.inviteCode ? 'register' : 'login', inviteInfo.inviteCode);
+          showToast('سرور اختصاصی از طریق لینک دعوت متصل شد؛ حالا اکانتت را بساز 🔒', 'success');
+        } else {
+          showAuthScreen('login');
+        }
+      }
     })();
   </script>
 <script>

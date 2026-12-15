@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kwanplanner-v3.0.1';
+const CACHE_NAME = 'kwanplanner-v3.5';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
