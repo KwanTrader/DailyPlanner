@@ -123,7 +123,7 @@
         </div>
         <div class="flex items-center justify-center gap-2">
           <h1 class="text-xl font-extrabold tracking-tight">KwanPlanner</h1>
-          <span id="authVersionBadge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20">v3.5 E2EE</span>
+          <span id="authVersionBadge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20">v3.5.1 E2EE</span>
         </div>
         <p class="text-xs text-slate-500 dark:text-slate-400">برنامه‌ریز شخصی با رمزنگاری سرتاسری <span class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">AES-256-GCM</span></p>
       </div>
@@ -242,7 +242,7 @@
               <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
             </svg>
           </div>
-          <span id="headerVersionBadge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20 whitespace-nowrap">v3.5</span>
+          <span id="headerVersionBadge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20 whitespace-nowrap">v3.5.1</span>
           <nav class="flex items-center bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-1 gap-1">
             <button id="navTabDaily" class="px-3 py-1.5 rounded-lg text-xs font-bold transition">فضای روزانه</button>
             <button id="navTabAnalytics" class="px-3 py-1.5 rounded-lg text-xs font-bold transition">گزارش هفته</button>
@@ -1215,6 +1215,9 @@
             <input id="recInputStartTime" type="time" dir="ltr" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-1 text-xs font-mono" />
             <span class="text-[11px] text-slate-400">تا</span>
             <input id="recInputEndTime" type="time" dir="ltr" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-1 text-xs font-mono" />
+            <select id="recInputGoal" class="flex-1 min-w-[160px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-1.5 text-xs">
+              <option value="">هدف هفتگی این هفته (اختیاری)</option>
+            </select>
           </div>
 
           <!-- Frequency Mode -->
@@ -1695,6 +1698,7 @@
           startDate: rec.startDate || todayKey,
           endDate: rec.endDate || null,
           skippedDates: Array.isArray(rec.skippedDates) ? rec.skippedDates : [],
+          weekGoals: (rec.weekGoals && typeof rec.weekGoals === 'object') ? { ...rec.weekGoals } : {},
           active: rec.active !== false
         })) : [];
         base.inbox = Array.isArray(raw.inbox) ? raw.inbox.map(item => ({
@@ -1754,6 +1758,29 @@
           });
           d.routineDone = d.routineDone || {};
           d.review = d.review || { score: null, text: '' };
+        });
+        // Auto-heal: if a recurring task instance already has a goalId for a week, record it on rec.weekGoals and propagate across that week
+        const recById = new Map(base.recurringTasks.map(r => [r.id, r]));
+        Object.keys(base.days).forEach(dKey => {
+          const wId = getWeekId(parseDateKey(dKey));
+          const wGoals = base.weeks[wId]?.goals || [];
+          (base.days[dKey].tasks || []).forEach(t => {
+            if (t.recurringId && t.goalId && wGoals.some(g => g.id === t.goalId)) {
+              const rec = recById.get(t.recurringId);
+              if (rec && !rec.weekGoals[wId]) rec.weekGoals[wId] = t.goalId;
+            }
+          });
+        });
+        Object.keys(base.days).forEach(dKey => {
+          const wId = getWeekId(parseDateKey(dKey));
+          const wGoals = base.weeks[wId]?.goals || [];
+          (base.days[dKey].tasks || []).forEach(t => {
+            if (t.recurringId && !t.goalId) {
+              const rec = recById.get(t.recurringId);
+              const wg = rec?.weekGoals?.[wId] || '';
+              if (wg && wGoals.some(g => g.id === wg)) t.goalId = wg;
+            }
+          });
         });
         return base;
       }
@@ -1968,13 +1995,43 @@
         return true;
       }
 
+      function getRecurringGoalForWeek(rec, weekId) {
+        if (!rec || !rec.weekGoals || !weekId) return '';
+        const gId = rec.weekGoals[weekId] || '';
+        if (!gId) return '';
+        const weekObj = appData.weeks[weekId];
+        return (weekObj && Array.isArray(weekObj.goals) && weekObj.goals.some(g => g.id === gId)) ? gId : '';
+      }
+
+      function syncRecurringWeekGoal(rec, weekId, goalId) {
+        if (!rec || !weekId) return;
+        if (!rec.weekGoals || typeof rec.weekGoals !== 'object') rec.weekGoals = {};
+        if (goalId) rec.weekGoals[weekId] = goalId;
+        else delete rec.weekGoals[weekId];
+
+        const satKey = weekId.replace(/^W-/, '');
+        const satDate = parseDateKey(satKey);
+        for (let i = 0; i < 7; i++) {
+          const dKey = formatDateKey(addDays(satDate, i));
+          const dayObj = appData.days[dKey];
+          if (!dayObj || !Array.isArray(dayObj.tasks)) continue;
+          dayObj.tasks.forEach(t => {
+            if (t.recurringId === rec.id) {
+              t.goalId = goalId || '';
+            }
+          });
+        }
+      }
+
       function syncRecurringTasksForDate(dateKey) {
         const matching = appData.recurringTasks.filter(rec => doesRecurringMatchDate(rec, dateKey));
         if (matching.length === 0) return;
         const day = ensureDay(dateKey);
+        const wId = getWeekId(parseDateKey(dateKey));
         matching.forEach(rec => {
-          const exists = day.tasks.some(t => t.recurringId === rec.id);
-          if (!exists) {
+          const recGoalId = getRecurringGoalForWeek(rec, wId);
+          const existingTask = day.tasks.find(t => t.recurringId === rec.id);
+          if (!existingTask) {
             day.tasks.push({
               id: genId(),
               title: rec.title,
@@ -1985,7 +2042,7 @@
               endTime: rec.endTime || '',
               focusedMinutes: 0,
               tag: rec.tag || '',
-              goalId: '',
+              goalId: recGoalId,
               done: false,
               postponeCount: 0,
               subtasks: (rec.subtasks || []).map(s => ({ id: genId(), text: s.text, done: false })),
@@ -1994,6 +2051,8 @@
               recurringId: rec.id,
               updatedAt: new Date().toISOString()
             });
+          } else if (recGoalId && !existingTask.goalId) {
+            existingTask.goalId = recGoalId;
           }
         });
       }
@@ -2248,14 +2307,24 @@
          5. WEEKLY GOALS (WITH AUTO-PROGRESS FROM LINKED TASKS)
          ========================================================= */
       function getGoalTaskStatsForWeek(weekSaturday, goalId) {
+        const weekId = getWeekId(weekSaturday);
         let total = 0, done = 0;
         for (let i = 0; i < 7; i++) {
-          const d = appData.days[formatDateKey(addDays(weekSaturday, i))];
-          if (!d) continue;
-          d.tasks.forEach(t => {
+          const dKey = formatDateKey(addDays(weekSaturday, i));
+          const d = appData.days[dKey];
+          const tasks = d ? d.tasks : [];
+          tasks.forEach(t => {
             if (t.goalId === goalId) {
               total++;
               if (t.done) done++;
+            }
+          });
+          // Also include unmaterialized recurring instances linked to this weekly goal
+          appData.recurringTasks.forEach(rec => {
+            if (getRecurringGoalForWeek(rec, weekId) === goalId &&
+                doesRecurringMatchDate(rec, dKey) &&
+                !tasks.some(t => t.recurringId === rec.id)) {
+              total++;
             }
           });
         }
@@ -2318,7 +2387,15 @@
           `;
           acts.querySelector('.edit-btn').addEventListener('click', startEdit);
           acts.querySelector('.del-btn').addEventListener('click', () => {
+            const wId = getWeekId(selectedDate);
             week.goals = week.goals.filter(g => g.id !== goal.id);
+            appData.recurringTasks.forEach(rec => {
+              if (rec.weekGoals && rec.weekGoals[wId] === goal.id) delete rec.weekGoals[wId];
+            });
+            for (let i = 0; i < 7; i++) {
+              const dObj = appData.days[formatDateKey(addDays(sat, i))];
+              if (dObj?.tasks) dObj.tasks.forEach(t => { if (t.goalId === goal.id) t.goalId = ''; });
+            }
             saveData();
             renderAll();
           });
@@ -2685,6 +2762,7 @@
                 startTime: form.querySelector('.task-start-time').value || '',
                 endTime: form.querySelector('.task-end-time').value || '',
                 tag: form.querySelector('.task-tag-select').value,
+                goalId: form.querySelector('.task-goal-select')?.value || '',
                 mode: 'weekdays'
               });
             }
@@ -2702,7 +2780,9 @@
               minVal = calcMinutesFromTimeRange(startTimeVal, endTimeVal);
             }
             const tagVal = form.querySelector('.task-tag-select').value;
+            const goalVal = form.querySelector('.task-goal-select')?.value || '';
             if (repMode === 'daily') {
+              const curWeekId = getWeekId(selectedDate);
               const newRec = {
                 id: genId(),
                 title,
@@ -2717,6 +2797,7 @@
                 startDate: dateKey,
                 endDate: null,
                 skippedDates: [],
+                weekGoals: goalVal ? { [curWeekId]: goalVal } : {},
                 active: true
               };
               appData.recurringTasks.push(newRec);
@@ -3183,7 +3264,13 @@
           task.endTime = document.getElementById('journalTaskEndTime').value || '';
           task.minutes = Math.max(0, Number(document.getElementById('journalTaskMinutes').value) || 0);
           task.tag = document.getElementById('journalTaskTag').value;
-          task.goalId = document.getElementById('journalTaskGoal').value;
+          const newGoalId = document.getElementById('journalTaskGoal').value;
+          const goalChanged = (task.goalId || '') !== newGoalId;
+          task.goalId = newGoalId;
+          if (goalChanged && task.recurringId) {
+            const rec = appData.recurringTasks.find(r => r.id === task.recurringId);
+            if (rec) syncRecurringWeekGoal(rec, getWeekId(selectedDate), newGoalId);
+          }
           task.journal = document.getElementById('journalTaskText').value;
           task.updatedAt = new Date().toISOString();
           saveData();
@@ -4924,6 +5011,9 @@
       function populateRecurringTagOptions() {
         const sel = document.getElementById('recInputTag');
         sel.innerHTML = '<option value="">دسته (اختیاری)</option>' + appData.categories.map(c => `<option value="${c.id}">${escapeHtml(c.label)}</option>`).join('');
+        const goalSel = document.getElementById('recInputGoal');
+        const week = ensureWeek(getWeekId(selectedDate));
+        goalSel.innerHTML = '<option value="">هدف هفتگی این هفته (اختیاری)</option>' + week.goals.map(g => `<option value="${g.id}">🎯 ${escapeHtml(g.text)}</option>`).join('');
       }
 
       function resetRecurringForm(prefill = null) {
@@ -4941,6 +5031,7 @@
         document.getElementById('recInputStartTime').value = prefill?.startTime || '';
         document.getElementById('recInputEndTime').value = prefill?.endTime || '';
         document.getElementById('recInputTag').value = prefill?.tag || '';
+        document.getElementById('recInputGoal').value = prefill?.goalId || '';
         recSelectedMode = prefill?.mode || 'daily';
         recSelectedWeekdays = new Set(prefill?.days || [getPersianWeekdayIdx(selectedDate)]);
         document.getElementById('recDurationSelect').value = 'forever';
@@ -4964,6 +5055,7 @@
             document.getElementById('recInputStartTime').value = rec.startTime || '';
             document.getElementById('recInputEndTime').value = rec.endTime || '';
             document.getElementById('recInputTag').value = rec.tag || '';
+            document.getElementById('recInputGoal').value = getRecurringGoalForWeek(rec, getWeekId(selectedDate));
             recSelectedMode = rec.recurrence?.type === 'weekdays' ? 'weekdays' : 'daily';
             recSelectedWeekdays = new Set(rec.recurrence?.days || [0, 1, 2, 3, 4, 5, 6]);
             document.getElementById('recDurationSelect').value = 'forever';
@@ -4998,8 +5090,12 @@
           return;
         }
 
+        const curWeekId = getWeekId(selectedDate);
+        const curWeekGoals = ensureWeek(curWeekId).goals;
         list.forEach(rec => {
           const catObj = getCategoryById(rec.tag);
+          const linkedGoalId = getRecurringGoalForWeek(rec, curWeekId);
+          const linkedGoalObj = linkedGoalId ? curWeekGoals.find(g => g.id === linkedGoalId) : null;
           const streak = getRecurringTaskStreak(rec, new Date());
           const pTitle = PERIODS.find(p => p.id === rec.period)?.title || 'صبح';
           const li = document.createElement('li');
@@ -5022,6 +5118,7 @@
                 ${(rec.startTime || rec.endTime) ? `<span>• 🕒 ${formatTimeRangeFa(rec.startTime, rec.endTime)}</span>` : ''}
                 ${rec.minutes > 0 ? `<span>• ${toFa(rec.minutes)}د</span>` : ''}
                 ${catObj ? `<span class="text-[10px] px-1.5 rounded" style="${getCategoryBadgeStyle(catObj.color)}">${escapeHtml(catObj.label)}</span>` : ''}
+                ${linkedGoalObj ? `<span class="text-[10px] px-1.5 rounded bg-violet-500/10 text-violet-700 dark:text-violet-300 truncate max-w-[140px]">🎯 ${escapeHtml(linkedGoalObj.text)}</span>` : ''}
               </div>
             </div>
             <div class="flex items-center gap-1 shrink-0">
@@ -5863,6 +5960,7 @@
             startTime: t.startTime || '',
             endTime: t.endTime || '',
             tag: t.tag,
+            goalId: t.goalId || '',
             mode: 'daily',
             convertTask: { dateKey: dk, taskId: t.id }
           });
@@ -6633,6 +6731,8 @@
         let minutes = Number(document.getElementById('recInputMinutes').value) || 0;
         if (!minutes && startTime && endTime) minutes = calcMinutesFromTimeRange(startTime, endTime);
         const tag = document.getElementById('recInputTag').value;
+        const goalId = document.getElementById('recInputGoal').value || '';
+        const curWeekId = getWeekId(selectedDate);
         const daysArr = recSelectedMode === 'weekdays' ? Array.from(recSelectedWeekdays).sort((a, b) => a - b) : [0, 1, 2, 3, 4, 5, 6];
         const durVal = document.getElementById('recDurationSelect').value;
         let endDate = null;
@@ -6657,6 +6757,7 @@
             if (durVal !== 'forever') rec.endDate = endDate;
             else rec.endDate = null;
             syncRecurringRuleChanges(rec);
+            syncRecurringWeekGoal(rec, curWeekId, goalId);
           }
           showToast('تسک تکرارشونده به‌روزرسانی شد', 'success');
         } else {
@@ -6675,6 +6776,7 @@
             startDate: startKey,
             endDate,
             skippedDates: [],
+            weekGoals: goalId ? { [curWeekId]: goalId } : {},
             active: true
           };
           // If converting an existing task, link it instead of creating a duplicate
@@ -6690,10 +6792,12 @@
               srcTask.startTime = startTime;
               srcTask.endTime = endTime;
               srcTask.tag = tag;
+              srcTask.goalId = goalId;
               newRec.subtasks = (srcTask.subtasks || []).map(s => ({ id: genId(), text: s.text, done: false }));
             }
           }
           appData.recurringTasks.push(newRec);
+          if (goalId) syncRecurringWeekGoal(newRec, curWeekId, goalId);
           showToast(convertingTaskRef ? 'تسک فعلی با موفقیت به تکرارشونده تبدیل شد' : 'تسک تکرارشونده جدید ساخته شد', 'success');
         }
         saveData();
