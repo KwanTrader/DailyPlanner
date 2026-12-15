@@ -123,7 +123,7 @@
         </div>
         <div class="flex items-center justify-center gap-2">
           <h1 class="text-xl font-extrabold tracking-tight">KwanPlanner</h1>
-          <span id="authVersionBadge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20">v3.5.2 E2EE</span>
+          <span id="authVersionBadge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20">v3.5.3 E2EE</span>
         </div>
         <p class="text-xs text-slate-500 dark:text-slate-400">برنامه‌ریز شخصی با رمزنگاری سرتاسری <span class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">AES-256-GCM</span></p>
       </div>
@@ -242,7 +242,7 @@
               <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
             </svg>
           </div>
-          <span id="headerVersionBadge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20 whitespace-nowrap">v3.5.2</span>
+          <span id="headerVersionBadge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20 whitespace-nowrap">v3.5.3</span>
           <nav class="flex items-center bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-1 gap-1">
             <button id="navTabDaily" class="px-3 py-1.5 rounded-lg text-xs font-bold transition">فضای روزانه</button>
             <button id="navTabAnalytics" class="px-3 py-1.5 rounded-lg text-xs font-bold transition">گزارش هفته</button>
@@ -758,9 +758,12 @@
       </div>
 
       <!-- Footer -->
-      <div class="px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-925/70">
-        <button id="btnDeleteTaskFromJournal" class="px-3 py-1.5 rounded-xl text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition">حذف تسک</button>
-        <button id="btnSaveAndCloseJournal" class="px-4 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition">بستن</button>
+      <div class="px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-925/70">
+        <button id="btnDeleteTaskFromJournal" type="button" class="px-3 py-1.5 rounded-xl text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition">حذف تسک</button>
+        <div class="flex items-center gap-2">
+          <button id="btnCancelJournal" type="button" class="px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-semibold transition">بستن</button>
+          <button id="btnSaveAndCloseJournal" type="button" class="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-sm transition">ذخیره تغییرات</button>
+        </div>
       </div>
     </div>
   </div>
@@ -3110,10 +3113,31 @@
       const journalBackdrop = document.getElementById('journalBackdrop');
       const journalPanel = document.getElementById('journalPanel');
       let journalDebounceTimer = null;
+      let drawerDraft = null;
+      let drawerDirty = false;
 
       function getActiveTask() {
         if (!activeJournalTaskId) return null;
         return ensureDay(formatDateKey(selectedDate)).tasks.find(t => t.id === activeJournalTaskId) || null;
+      }
+
+      function updateDrawerSaveStatus() {
+        const statusEl = document.getElementById('journalSaveStatus');
+        const saveBtn = document.getElementById('btnSaveAndCloseJournal');
+        if (drawerDirty) {
+          statusEl.textContent = 'تغییرات ذخیره نشده — برای ثبت روی «ذخیره تغییرات» بزن';
+          statusEl.className = 'text-[11px] font-semibold text-amber-600 dark:text-amber-400';
+          saveBtn.classList.add('ring-2', 'ring-emerald-400/50');
+        } else {
+          statusEl.textContent = 'تغییرات فقط با تأیید دکمه ذخیره ثبت می‌شوند';
+          statusEl.className = 'text-[11px] text-slate-500 dark:text-slate-400';
+          saveBtn.classList.remove('ring-2', 'ring-emerald-400/50');
+        }
+      }
+
+      function markDrawerDirty() {
+        drawerDirty = true;
+        updateDrawerSaveStatus();
       }
 
       function renderDrawerSubtasks(task) {
@@ -3135,19 +3159,17 @@
           `;
           li.querySelector('input').addEventListener('change', e => {
             sub.done = e.target.checked;
-            syncTaskCompletionFromSubtasks(task, true);
+            syncTaskCompletionFromSubtasks(task, false);
             updateDrawerDoneBtn(task.done);
-            saveData();
+            markDrawerDirty();
             renderDrawerSubtasks(task);
-            renderAll();
           });
           li.querySelector('button').addEventListener('click', () => {
             task.subtasks = task.subtasks.filter(s => s.id !== sub.id);
-            syncTaskCompletionFromSubtasks(task, true);
+            syncTaskCompletionFromSubtasks(task, false);
             updateDrawerDoneBtn(task.done);
-            saveData();
+            markDrawerDirty();
             renderDrawerSubtasks(task);
-            renderAll();
           });
           list.appendChild(li);
         });
@@ -3168,9 +3190,8 @@
             btn.addEventListener('click', () => {
               if (selected) task.reasonTags = task.reasonTags.filter(t => t !== tag);
               else task.reasonTags.push(tag);
-              saveData();
+              markDrawerDirty();
               renderDrawerReasonTags(task);
-              renderDailyWorkspace();
             });
             el.appendChild(btn);
           });
@@ -3195,6 +3216,9 @@
         const task = getActiveTask();
         if (!task) return;
 
+        drawerDraft = JSON.parse(JSON.stringify(task));
+        drawerDirty = false;
+
         const week = ensureWeek(getWeekId(selectedDate));
         const goalSelect = document.getElementById('journalTaskGoal');
         goalSelect.innerHTML = '<option value="">بدون اتصال به هدف</option>' + week.goals.map(g => `<option value="${g.id}">${escapeHtml(g.text)}</option>`).join('');
@@ -3202,20 +3226,20 @@
         const tagSelect = document.getElementById('journalTaskTag');
         tagSelect.innerHTML = '<option value="">بدون دسته</option>' + appData.categories.map(c => `<option value="${c.id}">${escapeHtml(c.label)}</option>`).join('');
 
-        document.getElementById('journalTaskTitle').value = task.title;
-        document.getElementById('journalTaskPeriod').value = task.period;
-        document.getElementById('journalTaskPriority').value = task.priority;
-        document.getElementById('journalTaskMinutes').value = task.minutes || '';
-        document.getElementById('journalTaskStartTime').value = task.startTime || '';
-        document.getElementById('journalTaskEndTime').value = task.endTime || '';
-        document.getElementById('journalFocusedInfo').textContent = task.focusedMinutes > 0
-          ? `زمان تمرکز ثبت‌شده: ${formatDuration(task.focusedMinutes)}`
+        document.getElementById('journalTaskTitle').value = drawerDraft.title;
+        document.getElementById('journalTaskPeriod').value = drawerDraft.period;
+        document.getElementById('journalTaskPriority').value = drawerDraft.priority;
+        document.getElementById('journalTaskMinutes').value = drawerDraft.minutes || '';
+        document.getElementById('journalTaskStartTime').value = drawerDraft.startTime || '';
+        document.getElementById('journalTaskEndTime').value = drawerDraft.endTime || '';
+        document.getElementById('journalFocusedInfo').textContent = drawerDraft.focusedMinutes > 0
+          ? `زمان تمرکز ثبت‌شده: ${formatDuration(drawerDraft.focusedMinutes)}`
           : 'زمان تمرکز ثبت‌شده: ۰ دقیقه';
-        tagSelect.value = task.tag || '';
-        goalSelect.value = task.goalId || '';
-        document.getElementById('journalTaskText').value = task.journal || '';
-        document.getElementById('journalPostponeInfo').textContent = `تعداد تعویق: ${toFa(task.postponeCount || 0)} بار`;
-        const recObj = task.recurringId ? appData.recurringTasks.find(r => r.id === task.recurringId) : null;
+        tagSelect.value = drawerDraft.tag || '';
+        goalSelect.value = drawerDraft.goalId || '';
+        document.getElementById('journalTaskText').value = drawerDraft.journal || '';
+        document.getElementById('journalPostponeInfo').textContent = `تعداد تعویق: ${toFa(drawerDraft.postponeCount || 0)} بار`;
+        const recObj = drawerDraft.recurringId ? appData.recurringTasks.find(r => r.id === drawerDraft.recurringId) : null;
         const recInfoEl = document.getElementById('journalRecurringInfo');
         const recActBtn = document.getElementById('btnDrawerRecurringAction');
         if (recObj) {
@@ -3225,11 +3249,11 @@
           recInfoEl.textContent = 'تسک یک‌باره (بدون تکرار)';
           recActBtn.textContent = 'تبدیل به تکرارشونده';
         }
-        document.getElementById('journalSaveStatus').textContent = 'ذخیره‌سازی خودکار فعال است';
 
-        updateDrawerDoneBtn(task.done);
-        renderDrawerSubtasks(task);
-        renderDrawerReasonTags(task);
+        updateDrawerDoneBtn(drawerDraft.done);
+        renderDrawerSubtasks(drawerDraft);
+        renderDrawerReasonTags(drawerDraft);
+        updateDrawerSaveStatus();
 
         journalDrawer.classList.remove('hidden');
         requestAnimationFrame(() => {
@@ -3238,52 +3262,61 @@
         });
       }
 
-      function closeJournalDrawer() {
-        if (journalDebounceTimer) {
-          clearTimeout(journalDebounceTimer);
-          journalDebounceTimer = null;
-          syncDrawerToTask(false);
+      function closeJournalDrawer(force = false) {
+        if (!force && drawerDirty) {
+          if (!confirm('تغییرات ذخیره‌نشده وجود دارد. بدون ذخیره بسته شوند؟')) {
+            return false;
+          }
         }
+        clearTimeout(journalDebounceTimer);
+        journalDebounceTimer = null;
+        drawerDirty = false;
+        drawerDraft = null;
         journalBackdrop.classList.add('opacity-0');
         journalPanel.classList.add('-translate-x-full');
         setTimeout(() => {
           journalDrawer.classList.add('hidden');
           activeJournalTaskId = null;
         }, 240);
+        return true;
       }
 
-      function syncDrawerToTask(debounced = false) {
+      function syncDrawerToTask() {
         const task = getActiveTask();
-        if (!task) return;
-        const apply = () => {
-          const t = document.getElementById('journalTaskTitle').value.trim();
-          if (t) task.title = t;
-          task.period = document.getElementById('journalTaskPeriod').value;
-          task.priority = document.getElementById('journalTaskPriority').value;
-          task.startTime = document.getElementById('journalTaskStartTime').value || '';
-          task.endTime = document.getElementById('journalTaskEndTime').value || '';
-          task.minutes = Math.max(0, Number(document.getElementById('journalTaskMinutes').value) || 0);
-          task.tag = document.getElementById('journalTaskTag').value;
-          const newGoalId = document.getElementById('journalTaskGoal').value;
-          const goalChanged = (task.goalId || '') !== newGoalId;
-          task.goalId = newGoalId;
-          if (goalChanged && task.recurringId) {
-            const rec = appData.recurringTasks.find(r => r.id === task.recurringId);
-            if (rec) syncRecurringWeekGoal(rec, getWeekId(selectedDate), newGoalId);
-          }
-          task.journal = document.getElementById('journalTaskText').value;
-          task.updatedAt = new Date().toISOString();
-          saveData();
-          renderAll();
-          document.getElementById('journalSaveStatus').textContent = '✓ ذخیره شد';
-        };
-        if (debounced) {
-          document.getElementById('journalSaveStatus').textContent = 'در حال ذخیره...';
-          clearTimeout(journalDebounceTimer);
-          journalDebounceTimer = setTimeout(apply, 350);
-        } else {
-          apply();
+        if (!task || !drawerDraft) return false;
+        const t = document.getElementById('journalTaskTitle').value.trim();
+        if (!t) {
+          showToast('عنوان تسک نمی‌تواند خالی باشد', 'warning');
+          document.getElementById('journalTaskTitle').focus();
+          return false;
         }
+        const newGoalId = document.getElementById('journalTaskGoal').value;
+        const goalChanged = (task.goalId || '') !== newGoalId;
+
+        task.title = t;
+        task.done = !!drawerDraft.done;
+        task.period = document.getElementById('journalTaskPeriod').value;
+        task.priority = document.getElementById('journalTaskPriority').value;
+        task.startTime = document.getElementById('journalTaskStartTime').value || '';
+        task.endTime = document.getElementById('journalTaskEndTime').value || '';
+        task.minutes = Math.max(0, Number(document.getElementById('journalTaskMinutes').value) || 0);
+        task.tag = document.getElementById('journalTaskTag').value;
+        task.goalId = newGoalId;
+        task.subtasks = JSON.parse(JSON.stringify(drawerDraft.subtasks || []));
+        task.reasonTags = [...(drawerDraft.reasonTags || [])];
+        task.journal = document.getElementById('journalTaskText').value;
+        task.updatedAt = new Date().toISOString();
+
+        if (goalChanged && task.recurringId) {
+          const rec = appData.recurringTasks.find(r => r.id === task.recurringId);
+          if (rec) syncRecurringWeekGoal(rec, getWeekId(selectedDate), newGoalId);
+        }
+
+        drawerDirty = false;
+        saveData();
+        renderAll();
+        showToast('تغییرات تسک ذخیره شد ✓', 'success');
+        return true;
       }
 
       /* =========================================================
@@ -4267,7 +4300,7 @@
         syncConfig = loadUserSyncConfig(null);
         activeJournalTaskId = null;
         closeSync();
-        if (!journalDrawer.classList.contains('hidden')) closeJournalDrawer();
+        if (!journalDrawer.classList.contains('hidden')) closeJournalDrawer(true);
         document.getElementById('loginPassword').value = '';
         showAuthScreen('login');
         showToast('با موفقیت از حساب کاربری خارج شدید (حافظه محلی پاک‌سازی شد)', 'info');
@@ -4441,7 +4474,7 @@
             syncConfig.lastSyncedRemoteModified = result.vault.lastModified || appData.lastModified;
             syncConfig.pendingSync = false;
             saveSyncConfig();
-            if (activeJournalTaskId) closeJournalDrawer();
+            if (activeJournalTaskId) closeJournalDrawer(true);
             renderAll();
             showToast('اطلاعات رمزگشایی و با موفقیت بارگیری شد 🔒', 'success');
           } else {
@@ -4509,10 +4542,10 @@
             syncConfig.lastSyncedRemoteModified = remoteLastMod || appData.lastModified;
             syncConfig.pendingSync = false;
             saveSyncConfig();
-            if (activeJournalTaskId) {
+            if (activeJournalTaskId && !drawerDirty) {
               const refreshedTask = getActiveTask();
               if (refreshedTask) openJournalDrawer(refreshedTask.id);
-              else closeJournalDrawer();
+              else closeJournalDrawer(true);
             }
             renderAll();
             showToast('آخرین تغییرات رمزنگاری‌شده از سرور دریافت شد ✓', 'info');
@@ -5994,12 +6027,12 @@
         ta.focus();
       });
 
-      // Drawer Events
+      // Drawer Events (Manual Save Mode)
       ['journalTaskTitle', 'journalTaskMinutes', 'journalTaskText'].forEach(id => {
-        document.getElementById(id).addEventListener('input', () => syncDrawerToTask(true));
+        document.getElementById(id).addEventListener('input', markDrawerDirty);
       });
       ['journalTaskPeriod', 'journalTaskPriority', 'journalTaskTag', 'journalTaskGoal'].forEach(id => {
-        document.getElementById(id).addEventListener('change', () => syncDrawerToTask(false));
+        document.getElementById(id).addEventListener('change', markDrawerDirty);
       });
       ['journalTaskStartTime', 'journalTaskEndTime'].forEach(id => {
         document.getElementById(id).addEventListener('change', () => {
@@ -6007,58 +6040,54 @@
           const et = document.getElementById('journalTaskEndTime').value;
           const calc = calcMinutesFromTimeRange(st, et);
           if (calc > 0) document.getElementById('journalTaskMinutes').value = calc;
-          syncDrawerToTask(false);
+          markDrawerDirty();
         });
       });
       document.getElementById('btnDrawerStartFocus').addEventListener('click', () => {
         if (!activeJournalTaskId) return;
         const tid = activeJournalTaskId;
         const dk = formatDateKey(selectedDate);
-        closeJournalDrawer();
+        if (!closeJournalDrawer(false)) return;
         openFocusModalForTask(dk, tid);
       });
       document.getElementById('journalTaskToggleDone').addEventListener('click', () => {
-        const t = getActiveTask();
-        if (!t) return;
-        t.done = !t.done;
-        updateDrawerDoneBtn(t.done);
-        saveData();
-        renderAll();
+        if (!drawerDraft) return;
+        drawerDraft.done = !drawerDraft.done;
+        updateDrawerDoneBtn(drawerDraft.done);
+        markDrawerDirty();
       });
       document.getElementById('formAddSubtask').addEventListener('submit', e => {
         e.preventDefault();
-        const t = getActiveTask();
         const inp = document.getElementById('inputSubtask');
-        if (!t || !inp.value.trim()) return;
-        t.subtasks.push({ id: genId(), text: inp.value.trim(), done: false });
-        if (t.done) {
-          t.done = false;
+        if (!drawerDraft || !inp.value.trim()) return;
+        drawerDraft.subtasks.push({ id: genId(), text: inp.value.trim(), done: false });
+        if (drawerDraft.done) {
+          drawerDraft.done = false;
           updateDrawerDoneBtn(false);
         }
         inp.value = '';
-        saveData();
-        renderDrawerSubtasks(t);
-        renderAll();
+        markDrawerDirty();
+        renderDrawerSubtasks(drawerDraft);
       });
       document.getElementById('btnMoveSingleTaskTomorrow').addEventListener('click', () => {
         const t = getActiveTask();
         if (!t) return;
         const dk = formatDateKey(selectedDate);
         const tid = t.id;
-        closeJournalDrawer();
+        if (!closeJournalDrawer(false)) return;
         openMoveTaskModal({ mode: 'single', sourceDateKey: dk, taskId: tid });
       });
       document.getElementById('btnDeleteTaskFromJournal').addEventListener('click', () => {
         const t = getActiveTask();
         if (!t) return;
         const dk = formatDateKey(selectedDate);
-        closeJournalDrawer();
+        closeJournalDrawer(true);
         requestDeleteTask(dk, t);
       });
       document.getElementById('btnDrawerCopyTask').addEventListener('click', () => {
         if (!activeJournalTaskId) return;
         const tid = activeJournalTaskId;
-        closeJournalDrawer();
+        if (!closeJournalDrawer(false)) return;
         openCopyTaskModal(tid);
       });
       document.getElementById('btnDrawerRecurringAction').addEventListener('click', () => {
@@ -6066,7 +6095,7 @@
         if (!t) return;
         const dk = formatDateKey(selectedDate);
         const hasValidRec = t.recurringId && appData.recurringTasks.some(r => r.id === t.recurringId);
-        closeJournalDrawer();
+        if (!closeJournalDrawer(false)) return;
         if (hasValidRec) {
           openRecurringModal(t.recurringId);
         } else {
@@ -6084,9 +6113,12 @@
           });
         }
       });
-      document.getElementById('btnCloseJournal').addEventListener('click', closeJournalDrawer);
-      document.getElementById('journalBackdrop').addEventListener('click', closeJournalDrawer);
-      document.getElementById('btnSaveAndCloseJournal').addEventListener('click', () => { syncDrawerToTask(false); closeJournalDrawer(); });
+      document.getElementById('btnCloseJournal').addEventListener('click', () => closeJournalDrawer(false));
+      document.getElementById('btnCancelJournal').addEventListener('click', () => closeJournalDrawer(false));
+      document.getElementById('journalBackdrop').addEventListener('click', () => closeJournalDrawer(false));
+      document.getElementById('btnSaveAndCloseJournal').addEventListener('click', () => {
+        if (syncDrawerToTask()) closeJournalDrawer(true);
+      });
 
       // Nightly Ritual Events
       document.getElementById('btnOpenRitual').addEventListener('click', openRitualModal);
@@ -6487,7 +6519,7 @@
           syncConfig.lastSync = new Date().toISOString();
           syncConfig.pendingSync = false;
           saveSyncConfig();
-          if (activeJournalTaskId) closeJournalDrawer();
+          if (activeJournalTaskId) closeJournalDrawer(true);
           renderAll();
           showToast('نسخه جدیدتر سرور رمزگشایی و بارگیری شد', 'success');
         }
@@ -6716,11 +6748,6 @@
 
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') {
-          if (journalDebounceTimer) {
-            clearTimeout(journalDebounceTimer);
-            journalDebounceTimer = null;
-            syncDrawerToTask(false);
-          }
           flushLocalStorage();
         } else if (document.visibilityState === 'visible') {
           autoPullFromDrive('resume');
@@ -6728,11 +6755,6 @@
       });
 
       window.addEventListener('beforeunload', () => {
-        if (journalDebounceTimer) {
-          clearTimeout(journalDebounceTimer);
-          journalDebounceTimer = null;
-          syncDrawerToTask(false);
-        }
         flushLocalStorage();
       });
 
@@ -7122,7 +7144,7 @@
           else if (!inboxModal.classList.contains('hidden')) closeInboxModal();
           else if (!document.getElementById('searchModal').classList.contains('hidden')) closeSearchModal();
           else if (!categoryModal.classList.contains('hidden')) closeCategoryModal();
-          else if (!journalDrawer.classList.contains('hidden')) closeJournalDrawer();
+          else if (!journalDrawer.classList.contains('hidden')) closeJournalDrawer(false);
           else if (!document.getElementById('ritualModal').classList.contains('hidden')) closeRitualModal();
           else if (!syncModal.classList.contains('hidden')) closeSync();
         }
