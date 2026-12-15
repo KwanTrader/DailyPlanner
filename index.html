@@ -123,7 +123,7 @@
         </div>
         <div class="flex items-center justify-center gap-2">
           <h1 class="text-xl font-extrabold tracking-tight">KwanPlanner</h1>
-          <span id="authVersionBadge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20">v3.5.1 E2EE</span>
+          <span id="authVersionBadge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20">v3.5.2 E2EE</span>
         </div>
         <p class="text-xs text-slate-500 dark:text-slate-400">برنامه‌ریز شخصی با رمزنگاری سرتاسری <span class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">AES-256-GCM</span></p>
       </div>
@@ -242,7 +242,7 @@
               <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
             </svg>
           </div>
-          <span id="headerVersionBadge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20 whitespace-nowrap">v3.5.1</span>
+          <span id="headerVersionBadge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20 whitespace-nowrap">v3.5.2</span>
           <nav class="flex items-center bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-1 gap-1">
             <button id="navTabDaily" class="px-3 py-1.5 rounded-lg text-xs font-bold transition">فضای روزانه</button>
             <button id="navTabAnalytics" class="px-3 py-1.5 rounded-lg text-xs font-bold transition">گزارش هفته</button>
@@ -5158,6 +5158,7 @@
 
       // ---- Inbox / Backlog Engine ----
       const inboxModal = document.getElementById('inboxModal');
+      let editingInboxId = null;
 
       function scheduleInboxItem(itemId, targetDateKey, targetPeriod = 'morning') {
         const item = appData.inbox.find(x => x.id === itemId);
@@ -5182,6 +5183,7 @@
           recurringId: null,
           updatedAt: new Date().toISOString()
         });
+        if (editingInboxId === itemId) editingInboxId = null;
         appData.inbox = appData.inbox.filter(x => x.id !== itemId);
         saveData();
         renderInboxModalList();
@@ -5208,19 +5210,55 @@
           const li = document.createElement('li');
           li.className = 'group flex items-center justify-between gap-1.5 p-2 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800/80';
           li.innerHTML = `
-            <div class="flex items-center gap-1.5 min-w-0 flex-1">
+            <div class="inb-title-wrap flex items-center gap-1.5 min-w-0 flex-1">
               <span class="w-1.5 h-1.5 rounded-full ${prio.dot} shrink-0"></span>
-              <span class="text-xs font-medium truncate">${escapeHtml(item.title)}</span>
+              <span class="inb-title-span text-xs font-medium truncate cursor-text" title="${escapeHtml(item.title)} (دابل‌کلیک برای ویرایش)">${escapeHtml(item.title)}</span>
             </div>
-            <div class="flex items-center gap-1 shrink-0">
+            <div class="flex items-center gap-0.5 shrink-0">
+              <button type="button" class="inb-edit p-1 rounded-md text-slate-400 hover:text-sky-500 hover:bg-sky-500/10 transition" title="ویرایش عنوان">
+                <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+              </button>
               <button type="button" class="inb-today px-1.5 py-0.5 rounded-md bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 text-[10px] font-bold">امروز</button>
               <button type="button" class="inb-tom px-1.5 py-0.5 rounded-md bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[10px] font-bold">فردا</button>
-              <button type="button" class="inb-del p-0.5 text-slate-400 hover:text-rose-500 text-xs">×</button>
+              <button type="button" class="inb-del p-0.5 text-slate-400 hover:text-rose-500 text-xs" title="حذف">×</button>
             </div>
           `;
+
+          const titleWrap = li.querySelector('.inb-title-wrap');
+          const titleSpan = li.querySelector('.inb-title-span');
+          const startInlineEdit = () => {
+            if (titleWrap.querySelector('input')) return;
+            const inp = document.createElement('input');
+            inp.type = 'text';
+            inp.value = item.title;
+            inp.className = 'flex-1 min-w-0 bg-white dark:bg-slate-900 border border-sky-500 rounded-lg px-2 py-0.5 text-xs focus:outline-none';
+            let cancelled = false;
+            const commit = () => {
+              if (cancelled) return;
+              const nextVal = inp.value.trim();
+              if (nextVal && nextVal !== item.title) {
+                item.title = nextVal;
+                saveData();
+                showToast('عنوان کار ویرایش شد', 'success');
+              }
+              renderSidebarInbox();
+            };
+            inp.addEventListener('blur', commit);
+            inp.addEventListener('keydown', e => {
+              if (e.key === 'Enter') { e.preventDefault(); inp.blur(); }
+              else if (e.key === 'Escape') { cancelled = true; renderSidebarInbox(); }
+            });
+            titleWrap.replaceChild(inp, titleSpan);
+            inp.focus();
+            inp.select();
+          };
+
+          titleSpan.addEventListener('dblclick', startInlineEdit);
+          li.querySelector('.inb-edit').addEventListener('click', startInlineEdit);
           li.querySelector('.inb-today').addEventListener('click', () => scheduleInboxItem(item.id, todayKey, 'morning'));
           li.querySelector('.inb-tom').addEventListener('click', () => scheduleInboxItem(item.id, tomorrowKey, 'morning'));
           li.querySelector('.inb-del').addEventListener('click', () => {
+            if (editingInboxId === item.id) editingInboxId = null;
             appData.inbox = appData.inbox.filter(x => x.id !== item.id);
             saveData();
             renderAll();
@@ -5238,6 +5276,7 @@
       }
 
       function openInboxModal() {
+        editingInboxId = null;
         const tagSel = document.getElementById('inboxModalTag');
         tagSel.innerHTML = '<option value="">دسته (اختیاری)</option>' + appData.categories.map(c => `<option value="${c.id}">${escapeHtml(c.label)}</option>`).join('');
         renderInboxModalList();
@@ -5247,6 +5286,7 @@
       }
 
       function closeInboxModal() {
+        editingInboxId = null;
         inboxModal.classList.add('hidden');
         inboxModal.classList.remove('flex');
       }
@@ -5265,9 +5305,73 @@
         const selectedKey = formatDateKey(selectedDate);
 
         list.forEach(item => {
+          const li = document.createElement('li');
+          if (editingInboxId === item.id) {
+            const catOpts = '<option value="">دسته (اختیاری)</option>' + appData.categories.map(c =>
+              `<option value="${c.id}" ${c.id === item.tag ? 'selected' : ''}>${escapeHtml(c.label)}</option>`
+            ).join('');
+            const stdMins = [0, 15, 30, 45, 60, 90, 120];
+            const curMin = Number(item.minutes) || 0;
+            const minOptsList = stdMins.includes(curMin) ? stdMins : [...stdMins, curMin].sort((a, b) => a - b);
+            const minOpts = minOptsList.map(m => {
+              const lbl = m === 0 ? 'زمان (اختیاری)' : (m === 60 ? '۱ ساعت' : (m === 90 ? '۱.۵ ساعت' : (m === 120 ? '۲ ساعت' : `${toFa(m)} دقیقه`)));
+              return `<option value="${m}" ${m === curMin ? 'selected' : ''}>${lbl}</option>`;
+            }).join('');
+
+            li.className = 'p-3 rounded-xl bg-sky-500/5 dark:bg-sky-500/10 border border-sky-500/40 space-y-2.5';
+            li.innerHTML = `
+              <form class="inb-edit-form space-y-2">
+                <input type="text" required value="${escapeHtml(item.title)}" class="inb-e-title w-full bg-white dark:bg-slate-900 border border-sky-500/50 rounded-xl px-3 py-2 text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/40" />
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <select class="inb-e-prio bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-1 text-[11px]">
+                    <option value="normal" ${item.priority === 'normal' ? 'selected' : ''}>اولویت: عادی</option>
+                    <option value="medium" ${item.priority === 'medium' ? 'selected' : ''}>اولویت: متوسط</option>
+                    <option value="high" ${item.priority === 'high' ? 'selected' : ''}>اولویت: زیاد</option>
+                    <option value="critical" ${item.priority === 'critical' ? 'selected' : ''}>اولویت: حیاتی</option>
+                  </select>
+                  <select class="inb-e-min bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-1 text-[11px]">${minOpts}</select>
+                  <select class="inb-e-tag bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-1 text-[11px]">${catOpts}</select>
+                  <div class="flex items-center gap-1 mr-auto">
+                    <button type="button" class="inb-e-cancel px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-semibold transition">انصراف</button>
+                    <button type="submit" class="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold transition">ذخیره</button>
+                  </div>
+                </div>
+              </form>
+            `;
+            const eForm = li.querySelector('.inb-edit-form');
+            const titleInp = li.querySelector('.inb-e-title');
+            eForm.addEventListener('submit', ev => {
+              ev.preventDefault();
+              const nextTitle = titleInp.value.trim();
+              if (!nextTitle) return;
+              item.title = nextTitle;
+              item.priority = li.querySelector('.inb-e-prio').value;
+              item.minutes = Number(li.querySelector('.inb-e-min').value) || 0;
+              item.tag = li.querySelector('.inb-e-tag').value;
+              editingInboxId = null;
+              saveData();
+              renderInboxModalList();
+              renderAll();
+              showToast('تغییرات ذخیره شد ✓', 'success');
+            });
+            li.querySelector('.inb-e-cancel').addEventListener('click', () => {
+              editingInboxId = null;
+              renderInboxModalList();
+            });
+            titleInp.addEventListener('keydown', ev => {
+              if (ev.key === 'Escape') {
+                ev.stopPropagation();
+                editingInboxId = null;
+                renderInboxModalList();
+              }
+            });
+            ul.appendChild(li);
+            setTimeout(() => { titleInp.focus(); titleInp.select(); }, 20);
+            return;
+          }
+
           const prio = PRIORITIES[item.priority] || PRIORITIES.normal;
           const catObj = getCategoryById(item.tag);
-          const li = document.createElement('li');
           li.className = 'p-3 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 space-y-2';
 
           const dateOpts = Array.from({ length: 10 }, (_, i) => {
@@ -5282,16 +5386,21 @@
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-1.5 flex-wrap">
                   <span class="w-2 h-2 rounded-full ${prio.dot}"></span>
-                  <span class="text-xs sm:text-sm font-semibold">${escapeHtml(item.title)}</span>
+                  <span class="inb-m-title text-xs sm:text-sm font-semibold cursor-text" title="دابل‌کلیک برای ویرایش">${escapeHtml(item.title)}</span>
                 </div>
                 <div class="flex items-center gap-1.5 mt-1 flex-wrap">
                   ${item.minutes > 0 ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 tabular-nums">⏱ ${toFa(item.minutes)}د</span>` : ''}
                   ${catObj ? `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded" style="${getCategoryBadgeStyle(catObj.color)}">${escapeHtml(catObj.label)}</span>` : ''}
                 </div>
               </div>
-              <button type="button" class="inb-m-del p-1 text-slate-400 hover:text-rose-500" title="حذف">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-              </button>
+              <div class="flex items-center gap-0.5 shrink-0">
+                <button type="button" class="inb-m-edit p-1 rounded-lg text-slate-400 hover:text-sky-500 hover:bg-sky-500/10 transition" title="ویرایش">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                </button>
+                <button type="button" class="inb-m-del p-1 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition" title="حذف">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                </button>
+              </div>
             </div>
             <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200/60 dark:border-slate-800/80">
               <button type="button" class="inb-m-today px-2.5 py-1 rounded-lg bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 text-[11px] font-bold transition">انتقال به امروز</button>
@@ -5307,12 +5416,21 @@
               </div>
             </div>
           `;
+          li.querySelector('.inb-m-title').addEventListener('dblclick', () => {
+            editingInboxId = item.id;
+            renderInboxModalList();
+          });
+          li.querySelector('.inb-m-edit').addEventListener('click', () => {
+            editingInboxId = item.id;
+            renderInboxModalList();
+          });
           li.querySelector('.inb-m-today').addEventListener('click', () => scheduleInboxItem(item.id, todayKey, 'morning'));
           li.querySelector('.inb-m-tom').addEventListener('click', () => scheduleInboxItem(item.id, tomorrowKey, 'morning'));
           li.querySelector('.inb-m-sched').addEventListener('click', () => {
             scheduleInboxItem(item.id, li.querySelector('.inb-m-date').value, li.querySelector('.inb-m-period').value);
           });
           li.querySelector('.inb-m-del').addEventListener('click', () => {
+            if (editingInboxId === item.id) editingInboxId = null;
             appData.inbox = appData.inbox.filter(x => x.id !== item.id);
             saveData();
             renderInboxModalList();
